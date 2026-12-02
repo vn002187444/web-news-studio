@@ -33,8 +33,13 @@ let publicClient: SanityClient | null = null;
 let writeClient: SanityClient | null = null;
 
 export function getSanityClient(withToken = false): SanityClient | null {
-  const { projectId, dataset, apiVersion, token } = getSanityConfig();
-  if (!projectId) { throw new Error(`[sanity] missing projectId env=${!!process.env.NEXT_PUBLIC_SANITY_PROJECT_ID}`); }
+  const cfg = getSanityConfig();
+  const { projectId, dataset, apiVersion, token } = cfg;
+  if (!projectId) {
+    const direct = (process.env as any)?.NEXT_PUBLIC_SANITY_PROJECT_ID;
+    const direct2 = (process.env as any)?.SANITY_PROJECT_ID;
+    throw new Error(`[sanity] missing projectId t1=${typeof direct} l1=${String(direct||'').length} t2=${typeof direct2} l2=${String(direct2||'').length} keys=${Object.keys(process.env||{}).filter(k=>k.includes('SANITY')).join(',')}`);
+  }
   if (withToken) {
     if (!token) { throw new Error(`[sanity] missing token projectId=${projectId}`); }
     if (!writeClient) {
