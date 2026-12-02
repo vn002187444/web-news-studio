@@ -38,19 +38,14 @@ export function getSanityClient(withToken = false): SanityClient | null {
   if (withToken) {
     if (!token) { console.error('[sanity] missing token', { projectId }); return null; }
     if (!writeClient) {
-      try {
-        writeClient = createClient({
-          projectId,
-          dataset,
-          apiVersion,
-          useCdn: false,
-          token,
-          perspective: 'published',
-        });
-      } catch (e) {
-        console.error('[sanity] createClient failed', e);
-        return null;
-      }
+      writeClient = createClient({
+        projectId,
+        dataset,
+        apiVersion,
+        useCdn: false,
+        token,
+        perspective: 'published',
+      });
     }
     return writeClient;
   }
