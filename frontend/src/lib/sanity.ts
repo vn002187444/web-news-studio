@@ -73,6 +73,7 @@ export type PortableTextCustomBlock =
   | { _type: 'keyTakeaways'; _key: string; items: string[] }
   | { _type: 'faqItem'; _key: string; question: string; answer: string }
   | { _type: 'sourceAttribution'; _key: string; sourceName: string; sourceUrl?: string; note?: string }
+  | { _type: 'chartEmbed'; _key: string; symbol: string; caption?: string }
   | Record<string, any>;
 
 export interface SanityArticle {
@@ -362,6 +363,68 @@ export function markdownToBlocks(md: string): Array<PortableTextBlock | Portable
   }
 
   return blocks;
+}
+
+function resolveTradingViewSymbol(category: string, text: string): { symbol: string; caption: string } | null {
+  const t = text.toLowerCase();
+  if (category === 'blockchain') {
+    if (/\b(ethereum|eth)\b/i.test(t)) return { symbol: 'BINANCE:ETHUSDT', caption: 'Biểu đồ giá Ethereum (ETH/USDT) thời gian thực' };
+    if (/\b(solana|sol)\b/i.test(t)) return { symbol: 'BINANCE:SOLUSDT', caption: 'Biểu đồ giá Solana (SOL/USDT) thời gian thực' };
+    if (/\b(ripple|xrp)\b/i.test(t)) return { symbol: 'BINANCE:XRPUSDT', caption: 'Biểu đồ giá XRP (XRP/USDT) thời gian thực' };
+    return { symbol: 'BINANCE:BTCUSDT', caption: 'Biểu đồ giá Bitcoin (BTC/USDT) thời gian thực' };
+  }
+  if (category === 'finance') {
+    if (/(giá vàng|\bvàng\b|\bgold\b|\bxau\b)/i.test(t)) return { symbol: 'OANDA:XAUUSD', caption: 'Biểu đồ giá Vàng thế giới (XAU/USD)' };
+    if (/(giá dầu|dầu thô|\bbrent\b|\bwti\b)/i.test(t)) return { symbol: 'TVC:USOIL', caption: 'Biểu đồ giá Dầu thô WTI (USOIL)' };
+    if (/\b(nvidia|nvda)\b/i.test(t)) return { symbol: 'NASDAQ:NVDA', caption: 'Biểu đồ cổ phiếu NVIDIA (NASDAQ: NVDA)' };
+    if (/\b(apple|aapl)\b/i.test(t)) return { symbol: 'NASDAQ:AAPL', caption: 'Biểu đồ cổ phiếu Apple (NASDAQ: AAPL)' };
+    if (/\b(tesla|tsla)\b/i.test(t)) return { symbol: 'NASDAQ:TSLA', caption: 'Biểu đồ cổ phiếu Tesla (NASDAQ: TSLA)' };
+    if (/(vn-index|vnindex|chứng khoán việt)/i.test(t)) return { symbol: 'HOSE:VNINDEX', caption: 'Biểu đồ chỉ số VN-Index' };
+    if (/(tỷ giá|usd\/vnd|đô la mỹ)/i.test(t)) return { symbol: 'FX_IDC:USDVND', caption: 'Biểu đồ tỷ giá USD/VND' };
+    return { symbol: 'SP:SPX', caption: 'Biểu đồ chỉ số thị trường S&P 500' };
+  }
+  return null;
+}
+
+/** Tự động chèn 1 biểu đồ TradingView vào giữa bài viết dài ở chuyên mục finance/blockchain. */
+export function injectChartEmbedIfEligible(
+  blocks: Array<PortableTextBlock | PortableTextCustomBlock>,
+  category: string,
+  title: string
+): Array<PortableTextBlock | PortableTextCustomBlock> {
+  if (!Array.isArray(blocks) || blocks.length < 10) return blocks;
+  if (category !== 'finance' && category !== 'blockchain') return blocks;
+  if (blocks.some((b: any) => b?._type === 'chartEmbed')) return blocks;
+
+  const plainText = blocks
+    .map((b: any) => (b?._type === 'block' && Array.isArray(b.children) ? b.children.map((c: any) => c.text || '').join(' ') : ''))
+    .join(' ');
+  const wordCount = plainText.trim().split(/\s+/).filter(Boolean).length;
+  if (wordCount < 650) return blocks;
+
+  const resolved = resolveTradingViewSymbol(category, `${title} ${plainText}`);
+  if (!resolved) return blocks;
+
+  // Tìm vị trí chèn an toàn (~45% bài, sau một đoạn normal, trước FAQ/attribution)
+  let insertAt = Math.floor(blocks.length * 0.45);
+  while (insertAt < blocks.length - 3) {
+    const cur: any = blocks[insertAt];
+    if (cur?._type === 'faqItem' || cur?._type === 'sourceAttribution') break;
+    if (cur?._type === 'block' && cur?.style === 'normal' && !cur?.listItem) {
+      insertAt++;
+      break;
+    }
+    insertAt++;
+  }
+
+  const next = [...blocks];
+  next.splice(insertAt, 0, {
+    _type: 'chartEmbed',
+    _key: Math.random().toString(36).slice(2, 10),
+    symbol: resolved.symbol,
+    caption: resolved.caption,
+  });
+  return next;
 }
 
 /** Ghi bài AI lên Sanity — dùng trong scripts/autoblog.ts (cần SANITY_API_TOKEN). */

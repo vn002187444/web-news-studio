@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'node:crypto';
-import { getSanityClient, markdownToBlocks } from '@/lib/sanity';
+import { getSanityClient, markdownToBlocks, injectChartEmbedIfEligible } from '@/lib/sanity';
 
 export const dynamic = 'force-dynamic';
 
@@ -166,7 +166,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ act
   const publishedAt = parsedDate && !Number.isNaN(parsedDate.getTime())
     ? parsedDate.toISOString()
     : new Date().toISOString();
-  const body = markdownToBlocks(contentMarkdown);
+  const body = injectChartEmbedIfEligible(markdownToBlocks(contentMarkdown), category, title);
 
   const doc: any = {
     _type: 'article',

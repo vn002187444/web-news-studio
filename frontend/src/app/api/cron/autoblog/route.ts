@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { toSlug } from '@/lib/site';
 import { secureCompare } from '@/lib/security';
-import { markdownToBlocks } from '@/lib/sanity';
+import { markdownToBlocks, injectChartEmbedIfEligible } from '@/lib/sanity';
 import { withTimeout, GEMINI_TIMEOUT_MS, GEMINI_RACE_MS } from '@/lib/gemini';
 
 // Worker Điều Phối Nội Dung Tự Động Tăng Traffic (Serverless Edge & Cloudflare Worker)
@@ -214,12 +214,13 @@ Chỉ trả về JSON thuần hợp lệ (không bọc trong markdown):
 
       const resolvedCategory = refineCategory(title, excerpt || item.contentSnippet || '', feed.category);
       const finalSlug = toSlug(title) || slug;
+      const bodyBlocks = injectChartEmbedIfEligible(markdownToBlocks(content), resolvedCategory, title);
       await sanity.create({
         _type: 'article',
         title,
         excerpt,
         content,
-        body: markdownToBlocks(content),
+        body: bodyBlocks,
         slug: { _type: 'slug', current: finalSlug },
         category: resolvedCategory,
         categoryRef: { _type: 'reference', _ref: `category-${resolvedCategory}` },
