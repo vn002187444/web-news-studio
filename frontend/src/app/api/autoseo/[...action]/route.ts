@@ -153,23 +153,38 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ act
     return NextResponse.json({ success: false, error: 'Missing required fields: title, slug, contentMarkdown' }, { status: 400 });
   }
 
-  const sanity = getSanityClient(true);
+  let sanity: any = null;
+  let sanityErr = '';
+  try {
+    sanity = getSanityClient(true);
+  } catch (e: any) {
+    sanityErr = String(e?.message || e).slice(0, 120);
+  }
   if (!sanity) {
     const cfgProjectId = process.env.NEXT_PUBLIC_SANITY_PROJECT_ID || process.env.SANITY_PROJECT_ID || '';
     let tokenPresent = Boolean(process.env.SANITY_API_TOKEN);
     let ctxErr = '';
+    let ctxToken = '';
+    let ctxProjectId = '';
     try {
       const { getCloudflareContext } = require('@opennextjs/cloudflare');
       const ctx = getCloudflareContext?.();
-      tokenPresent = tokenPresent || Boolean(ctx?.env?.SANITY_API_TOKEN);
+      ctxToken = ctx?.env?.SANITY_API_TOKEN || '';
+      ctxProjectId = ctx?.env?.NEXT_PUBLIC_SANITY_PROJECT_ID || ctx?.env?.SANITY_PROJECT_ID || '';
+      tokenPresent = tokenPresent || Boolean(ctxToken);
     } catch (e: any) { ctxErr = String(e?.message || e).slice(0, 80); }
-    // also check via readEnv-style
-    let cfgToken = '';
-    try {
-      const { getCloudflareContext } = require('@opennextjs/cloudflare');
-      cfgToken = getCloudflareContext?.()?.env?.SANITY_API_TOKEN || '';
-    } catch {}
-    return NextResponse.json({ success: false, error: 'Sanity write client not configured', missing: { projectId: !cfgProjectId, token: !tokenPresent }, dbg: { hasProcessToken: Boolean(process.env.SANITY_API_TOKEN), hasCtxToken: Boolean(cfgToken), ctxErr } }, { status: 503 });
+    return NextResponse.json({
+      success: false,
+      error: 'Sanity write client not configured',
+      missing: { projectId: !(cfgProjectId || ctxProjectId), token: !tokenPresent },
+      dbg: {
+        hasProcessToken: Boolean(process.env.SANITY_API_TOKEN),
+        hasCtxToken: Boolean(ctxToken),
+        processProjectId: Boolean(cfgProjectId),
+        ctxProjectId: Boolean(ctxProjectId),
+        sanityErr, ctxErr, sanityType: typeof sanity,
+      }
+    }, { status: 503 });
   }
 
   const category = normalizeCategory(payload.categories || payload.category);
