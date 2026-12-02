@@ -34,18 +34,23 @@ let writeClient: SanityClient | null = null;
 
 export function getSanityClient(withToken = false): SanityClient | null {
   const { projectId, dataset, apiVersion, token } = getSanityConfig();
-  if (!projectId) return null;
+  if (!projectId) { console.error('[sanity] missing projectId', { hasEnv: !!process.env.NEXT_PUBLIC_SANITY_PROJECT_ID }); return null; }
   if (withToken) {
-    if (!token) return null;
+    if (!token) { console.error('[sanity] missing token', { projectId }); return null; }
     if (!writeClient) {
-      writeClient = createClient({
-        projectId,
-        dataset,
-        apiVersion,
-        useCdn: false,
-        token,
-        perspective: 'published',
-      });
+      try {
+        writeClient = createClient({
+          projectId,
+          dataset,
+          apiVersion,
+          useCdn: false,
+          token,
+          perspective: 'published',
+        });
+      } catch (e) {
+        console.error('[sanity] createClient failed', e);
+        return null;
+      }
     }
     return writeClient;
   }
