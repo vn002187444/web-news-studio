@@ -1,10 +1,26 @@
 import { createClient, type SanityClient } from '@sanity/client';
 
+function readEnv(name: string): string {
+  const direct = (process.env as any)?.[name];
+  if (typeof direct === 'string' && direct) return direct;
+  try {
+    // OpenNext/Cloudflare runtime bindings
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { getCloudflareContext } = require('@opennextjs/cloudflare');
+    const ctx = getCloudflareContext?.();
+    const v = ctx?.env?.[name];
+    if (typeof v === 'string' && v) return v;
+  } catch {
+    // ignore - not in cloudflare runtime
+  }
+  return '';
+}
+
 function getSanityConfig() {
-  const projectId = process.env.NEXT_PUBLIC_SANITY_PROJECT_ID || process.env.SANITY_PROJECT_ID || '';
-  const dataset = process.env.NEXT_PUBLIC_SANITY_DATASET || process.env.SANITY_DATASET || 'production';
-  const apiVersion = process.env.SANITY_API_VERSION || '2026-01-01';
-  const token = process.env.SANITY_API_TOKEN || '';
+  const projectId = readEnv('NEXT_PUBLIC_SANITY_PROJECT_ID') || readEnv('SANITY_PROJECT_ID');
+  const dataset = readEnv('NEXT_PUBLIC_SANITY_DATASET') || readEnv('SANITY_DATASET') || 'production';
+  const apiVersion = readEnv('SANITY_API_VERSION') || '2026-01-01';
+  const token = readEnv('SANITY_API_TOKEN');
   return { projectId, dataset, apiVersion, token };
 }
 
