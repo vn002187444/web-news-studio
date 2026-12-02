@@ -23,6 +23,21 @@ const FEEDS = [
   { url: 'https://vnexpress.net/rss/khoa-hoc.rss', category: 'science' },
 ];
 
+function refineCategory(title: string, snippet: string, fallbackCategory: string): string {
+  const text = `${title} ${snippet}`.toLowerCase();
+  if (fallbackCategory === 'science' && /(mưa lũ|ngập lụt|bão lớn|siêu bão|báo động lũ|lốc xoáy|sạt lở|hủy chuyến bay|thiên tai|mưa lớn)/i.test(text)) {
+    return 'world';
+  }
+  if (
+    fallbackCategory === 'education' &&
+    /(quan hệ mỹ|ngoại giao|bầu cử|quốc hội|chính phủ|trừng phạt|thuế quan|xung đột|biên giới)/i.test(text) &&
+    !/(đại học|trường học|sinh viên|học sinh|giáo dục|học bổng|giáo sư|viện hàn lâm|tuyển sinh)/i.test(text)
+  ) {
+    return 'world';
+  }
+  return fallbackCategory;
+}
+
 function validRewrite(j: any): { title: string; excerpt: string; content: string; tags: string[] } | null {
   if (!j || typeof j !== 'object') return null;
   const title = typeof j.title === 'string' ? j.title.slice(0, 200).trim() : '';
@@ -160,13 +175,16 @@ Viết lại tin tức sau sang tiếng Việt chuẩn, hấp dẫn, giữ sự 
 Chuyên mục: ${feed.category}
 Tin gốc: ${item.title} — ${item.contentSnippet || ''}
 
-YÊU CẦU ĐẶC BIỆT ĐỂ TĂNG VIEWER (AEO & RECIRCULATION):
-1. Tiêu đề: Cuốn hút, ≤120 ký tự, chứa từ khóa nóng.
+YÊU CẦU ĐẶC BIỆT ĐỂ TĂNG VIEWER & ĐỘ TIN CẬY (AEO & RECIRCULATION):
+1. Tiêu đề: Cuốn hút, BẮT BUỘC ≤ 65 ký tự, đặt từ khóa chính ở 45 ký tự đầu.
 2. Dòng đầu tiên của content BẮT BUỘC là: ## Những điểm chính (Key Takeaways) kèm 3-4 gạch đầu dòng tóm tắt thông tin quan trọng nhất (để Google AI Overviews trích dẫn).
-3. Thân bài: Chi tiết 800-1200 từ, có H2/H3.
-4. TĂNG LƯỢT XEM XOAY VÒNG: Bắt buộc lồng ghép tự nhiên 1-2 liên kết nội bộ sau vào ngữ cảnh bài viết:
+3. Thân bài: Chi tiết 800-1100 từ, chia H2/H3 rõ ràng. CHỈ dùng Markdown thuần (tuyệt đối KHÔNG viết thẻ HTML hay JSX như <details>, <div>, className=).
+4. ĐỘ CHÍNH XÁC & CHỐNG NHỒI TỪ KHÓA: Giữ chính xác số liệu, năm, đơn vị tiền tệ/định giá từ tin gốc (không suy diễn sai bản chất). TUYỆT ĐỐI KHÔNG tự ý nhồi từ khóa trend hoặc năm (ví dụ "2026", "CKTG", "chữa lành") nếu không liên quan trực tiếp đến tin gốc.
+5. TĂNG LƯỢT XEM XOAY VÒNG: Bắt buộc lồng ghép tự nhiên 1-2 liên kết nội bộ sau vào ngữ cảnh phù hợp:
 ${internalLinksHint}
-5. Cuối bài: Thêm mục "## Câu hỏi thường gặp (FAQ)" với 3 cặp Q&A trực diện để giành vị trí hiển thị nổi bật trên Google.
+6. Cuối bài: Thêm mục "## Câu hỏi thường gặp (FAQ)" với 3 cặp Q&A theo đúng định dạng Markdown sau (không dùng thẻ HTML):
+### Q: [Câu hỏi trực diện]
+A: [Câu trả lời ngắn gọn, chính xác]
 
 Chỉ trả về JSON thuần hợp lệ (không bọc trong markdown):
 {
@@ -194,6 +212,7 @@ Chỉ trả về JSON thuần hợp lệ (không bọc trong markdown):
         }
       }
 
+      const resolvedCategory = refineCategory(title, excerpt || item.contentSnippet || '', feed.category);
       const finalSlug = toSlug(title) || slug;
       await sanity.create({
         _type: 'article',
@@ -202,12 +221,12 @@ Chỉ trả về JSON thuần hợp lệ (không bọc trong markdown):
         content,
         body: markdownToBlocks(content),
         slug: { _type: 'slug', current: finalSlug },
-        category: feed.category,
-        categoryRef: { _type: 'reference', _ref: `category-${feed.category}` },
+        category: resolvedCategory,
+        categoryRef: { _type: 'reference', _ref: `category-${resolvedCategory}` },
         tags: aiTags,
         thumbnail,
         author: 'News Coordinator AI',
-        authorRef: { _type: 'reference', _ref: `author-${feed.category}` },
+        authorRef: { _type: 'reference', _ref: `author-${resolvedCategory}` },
         publishedAt: new Date().toISOString(),
         views: 0,
       });

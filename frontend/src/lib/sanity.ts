@@ -69,13 +69,19 @@ export interface PortableTextBlock {
   level?: number;
 }
 
+export type PortableTextCustomBlock =
+  | { _type: 'keyTakeaways'; _key: string; items: string[] }
+  | { _type: 'faqItem'; _key: string; question: string; answer: string }
+  | { _type: 'sourceAttribution'; _key: string; sourceName: string; sourceUrl?: string; note?: string }
+  | Record<string, any>;
+
 export interface SanityArticle {
   _id: string;
   slug: string;
   title: string;
   excerpt: string;
   content?: string; // markdown (cũ — fallback, chỉ fetch ở BY_SLUG_QUERY)
-  body?: PortableTextBlock[]; // Portable Text (mới — ưu tiên render, chỉ fetch ở BY_SLUG_QUERY)
+  body?: Array<PortableTextBlock | PortableTextCustomBlock>; // Portable Text (mới — ưu tiên render, chỉ fetch ở BY_SLUG_QUERY)
   category: 'world' | 'tech' | 'blockchain' | 'game' | 'finance' | 'lifestyle' | 'sports' | 'entertainment' | 'education' | 'science';
   tags: string[];
   thumbnail: string;
@@ -134,59 +140,227 @@ export async function fetchSanityByCategory(category: string): Promise<SanityArt
   }
 }
 
+function stripHtmlTags(input: string): string {
+  return input
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<\/?(?:div|p|span|strong|em|b|i|details|summary|a|ul|ol|li)[^>]*>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 /** Chuyển markdown (bot AI sinh) sang Portable Text blocks để lưu field `body`. */
-export function markdownToBlocks(md: string): PortableTextBlock[] {
+export function markdownToBlocks(md: string): Array<PortableTextBlock | PortableTextCustomBlock> {
   const key = () => Math.random().toString(36).slice(2, 10);
   const parseSpans = (text: string): { children: PortableTextSpan[], markDefs: PortableTextMarkDef[] } => {
     const children: PortableTextSpan[] = [];
-    const linkRe = /\[([^\]]+)\]\(([^)]+)\)/g;
+    const markDefs: PortableTextMarkDef[] = [];
+    const tokenRe = /(\[([^\]]+)\]\(([^)]+)\)|\*\*([^*\n]+)\*\*|__([^_\n]+)__|\*([^*\n]+)\*)/g;
     let last = 0;
     let m: RegExpExecArray | null;
-    const pushText = (t: string, mark?: string) => {
+    const pushText = (t: string, marks?: string[]) => {
       if (!t) return;
       const span: PortableTextSpan = { _type: 'span', _key: key(), text: t };
-      if (mark) span.marks = [mark];
+      if (marks && marks.length > 0) span.marks = marks;
       children.push(span);
     };
     let li = 0;
-    while ((m = linkRe.exec(text)) !== null) {
+    while ((m = tokenRe.exec(text)) !== null) {
       pushText(text.slice(last, m.index));
-      children.push({
-        _type: 'span', _key: key(), text: m[1],
-        marks: [`link-${li++}-${key()}`],
-      });
+      if (m[2] !== undefined && m[3] !== undefined) {
+        const linkKey = `link-${li++}-${key()}`;
+        pushText(m[2], [linkKey]);
+        markDefs.push({ _type: 'link', _key: linkKey, href: m[3].trim() });
+      } else if (m[4] !== undefined) {
+        pushText(m[4], ['strong']);
+      } else if (m[5] !== undefined) {
+        pushText(m[5], ['strong']);
+      } else if (m[6] !== undefined) {
+        pushText(m[6], ['em']);
+      }
       last = m.index + m[0].length;
-      // lưu tạm href vào def
-      children[children.length - 1]._href = m[2];
     }
     pushText(text.slice(last));
-    const defs = children.filter((c) => c._href).map((c) => {
-      const d: PortableTextMarkDef = { _type: 'link', _key: c.marks![0], href: c._href! };
-      delete c._href;
-      return d;
-    });
-    return { children, markDefs: defs };
+    return { children, markDefs };
   };
 
-  const blocks: PortableTextBlock[] = [];
-  for (const rawLine of (md || '').split('\n')) {
-    const line = rawLine.trim();
+  // Trích xuất sẵn các block HTML cũ (<details> FAQ & Nguồn tin gốc / Lưu ý biên tập) để thay bằng placeholder sạch
+  let normalized = (md || '').replace(/\bclassName\s*=/g, 'class=');
+  const extractedFaqs: Array<{ question: string; answer: string }> = [];
+  normalized = normalized.replace(/<details[\s\S]*?<\/details>/gi, (block) => {
+    const sumMatch = block.match(/<summary[^>]*>([\s\S]*?)<\/summary>/i);
+    const rawQ = sumMatch ? stripHtmlTags(sumMatch[1]).replace(/^Q\s*[:.\-]?\s*/i, '').trim() : '';
+    const afterSummary = sumMatch ? block.slice(block.indexOf('</summary>') + '</summary>'.length) : block;
+    const rawA = stripHtmlTags(afterSummary).replace(/^A\s*[:.\-]?\s*/i, '').trim();
+    if (rawQ && rawA) {
+      const idx = extractedFaqs.push({ question: rawQ, answer: rawA }) - 1;
+      return `\n__FAQ_TOKEN_${idx}__\n`;
+    }
+    return '\n';
+  });
+
+  let sourceName = '';
+  let sourceUrl = '';
+  let editorialNote = '';
+  normalized = normalized.replace(/<div[^>]*>[\s\S]*?Nguồn tin gốc:\s*([^<\n]+)[\s\S]*?<\/div>(?:\s*<\/div>)?/gi, (block, src) => {
+    sourceName = stripHtmlTags(src);
+    const hrefMatch = block.match(/href=["']([^"']+)["']/i);
+    if (hrefMatch?.[1]) sourceUrl = hrefMatch[1].trim();
+    return '\n';
+  });
+  normalized = normalized.replace(/<div[^>]*>[\s\S]*?Lưu ý biên tập:[\s\S]*?<\/div>(?:\s*<\/div>)?/gi, (block) => {
+    editorialNote = stripHtmlTags(block).replace(/^🛡️\s*/, '').replace(/^Lưu ý biên tập:\s*/i, '').trim();
+    return '\n';
+  });
+
+  const blocks: Array<PortableTextBlock | PortableTextCustomBlock> = [];
+  const lines = normalized.split('\n');
+  let i = 0;
+  let inFaqSection = false;
+
+  while (i < lines.length) {
+    const line = lines[i].trim();
+    i++;
     if (!line || line === '---') continue;
-    if (line.startsWith('### ')) {
-      const { children, markDefs } = parseSpans(line.slice(4));
-      blocks.push({ _type: 'block', _key: key(), style: 'h3', children, markDefs });
-    } else if (line.startsWith('## ')) {
-      const { children, markDefs } = parseSpans(line.slice(3));
+
+    // Placeholder FAQ đã trích xuất từ <details>
+    const faqTokenMatch = line.match(/^__FAQ_TOKEN_(\d+)__$/);
+    if (faqTokenMatch) {
+      const item = extractedFaqs[Number(faqTokenMatch[1])];
+      if (item) {
+        blocks.push({ _type: 'faqItem', _key: key(), question: item.question, answer: item.answer });
+      }
+      continue;
+    }
+
+    // Nếu dòng chứa thẻ <img src="..."> (từ RSS HTML fallback), trích xuất thành image block chuẩn
+    if (/<img\b[^>]*src=["']([^"']+)["']/i.test(line)) {
+      const imgMatch = line.match(/<img\b[^>]*src=["']([^"']+)["'][^>]*>/i);
+      const altMatch = line.match(/<img\b[^>]*alt=["']([^"']*)["']/i);
+      if (imgMatch?.[1]) {
+        blocks.push({
+          _type: 'image',
+          _key: key(),
+          url: imgMatch[1].replace(/&amp;/g, '&'),
+          alt: altMatch?.[1] || 'Minh họa bài viết',
+        });
+      }
+      const remainder = stripHtmlTags(line.replace(/<img\b[^>]*>/gi, ' '));
+      if (remainder) {
+        const { children, markDefs } = parseSpans(remainder);
+        if (children.length > 0) blocks.push({ _type: 'block', _key: key(), style: 'normal', children, markDefs });
+      }
+      continue;
+    }
+
+    // Dòng HTML thuần còn sót lại
+    if (/^<\/?(?:div|details|summary|span|p|a|section|article|figure|figcaption)\b/i.test(line)) {
+      const cleaned = stripHtmlTags(line);
+      if (!cleaned || /^Xem bài gốc/i.test(cleaned)) continue;
+      const { children, markDefs } = parseSpans(cleaned);
+      if (children.length > 0) blocks.push({ _type: 'block', _key: key(), style: 'normal', children, markDefs });
+      continue;
+    }
+
+    if (line.startsWith('## ')) {
+      const headingText = stripHtmlTags(line.slice(3));
+      const isTakeaways = /những điểm chính|key takeaways/i.test(headingText);
+      inFaqSection = /câu hỏi thường gặp|faq/i.test(headingText);
+
+      if (isTakeaways) {
+        const items: string[] = [];
+        while (i < lines.length) {
+          const next = lines[i].trim();
+          if (!next) { i++; continue; }
+          if (/^[-*]\s+/.test(next)) {
+            items.push(stripHtmlTags(next.replace(/^[-*]\s+/, '').replace(/\*\*/g, '')));
+            i++;
+          } else {
+            break;
+          }
+        }
+        if (items.length > 0) {
+          blocks.push({ _type: 'keyTakeaways', _key: key(), items });
+          continue;
+        }
+      }
+
+      const { children, markDefs } = parseSpans(headingText);
       blocks.push({ _type: 'block', _key: key(), style: 'h2', children, markDefs });
-    } else if (/^[-*]\s+/.test(line)) {
+      continue;
+    }
+
+    if (line.startsWith('### ')) {
+      const h3Text = stripHtmlTags(line.slice(4));
+      // Nếu đang trong mục FAQ và gặp "### Q: ..." hoặc "### Câu hỏi?" -> ghép với câu trả lời bên dưới
+      if (inFaqSection) {
+        const qClean = h3Text.replace(/^(?:Q|Hỏi)\s*\d*\s*[:.\-]?\s*/i, '').trim();
+        const ansParts: string[] = [];
+        while (i < lines.length) {
+          const next = lines[i].trim();
+          if (!next) { i++; if (ansParts.length > 0) break; continue; }
+          if (next.startsWith('#') || /^__FAQ_TOKEN_/.test(next)) break;
+          ansParts.push(stripHtmlTags(next.replace(/^(?:A|Đáp|Trả lời)\s*[:.\-]?\s*/i, '').replace(/\*\*/g, '')));
+          i++;
+        }
+        if (qClean && ansParts.length > 0) {
+          blocks.push({ _type: 'faqItem', _key: key(), question: qClean, answer: ansParts.join(' ') });
+          continue;
+        }
+      }
+      const { children, markDefs } = parseSpans(h3Text);
+      blocks.push({ _type: 'block', _key: key(), style: 'h3', children, markDefs });
+      continue;
+    }
+
+    if (line.startsWith('> ')) {
+      const { children, markDefs } = parseSpans(line.slice(2).trim());
+      if (children.length > 0) {
+        blocks.push({ _type: 'block', _key: key(), style: 'blockquote', children, markDefs });
+      }
+      continue;
+    }
+
+    if (/^[-*]\s+/.test(line)) {
       const { children, markDefs } = parseSpans(line.replace(/^[-*]\s+/, ''));
       blocks.push({ _type: 'block', _key: key(), style: 'normal', listItem: 'bullet', level: 1, children, markDefs });
-    } else {
-      const { children, markDefs } = parseSpans(line.replace(/^\d+\.\s+/, ''));
-      if (children.length === 0) continue;
-      blocks.push({ _type: 'block', _key: key(), style: 'normal', children, markDefs });
+      continue;
     }
+
+    // FAQ dạng **Q: ...** hoặc Q: ...
+    if (inFaqSection && /^(?:\*\*)?(?:Q|Hỏi)\s*\d*\s*[:.\-]/i.test(line)) {
+      const qClean = stripHtmlTags(line).replace(/\*\*/g, '').replace(/^(?:Q|Hỏi)\s*\d*\s*[:.\-]?\s*/i, '').trim();
+      const ansParts: string[] = [];
+      while (i < lines.length) {
+        const next = lines[i].trim();
+        if (!next) { i++; if (ansParts.length > 0) break; continue; }
+        if (next.startsWith('#') || /^(?:\*\*)?(?:Q|Hỏi)\s*\d*\s*[:.\-]/i.test(next) || /^__FAQ_TOKEN_/.test(next)) break;
+        ansParts.push(stripHtmlTags(next).replace(/\*\*/g, '').replace(/^(?:A|Đáp|Trả lời)\s*[:.\-]?\s*/i, '').trim());
+        i++;
+      }
+      if (qClean && ansParts.length > 0) {
+        blocks.push({ _type: 'faqItem', _key: key(), question: qClean, answer: ansParts.join(' ') });
+        continue;
+      }
+    }
+
+    const cleanedLine = /<[a-z][^>]*>/i.test(line) ? stripHtmlTags(line) : line;
+    if (!cleanedLine) continue;
+    const { children, markDefs } = parseSpans(cleanedLine.replace(/^\d+\.\s+/, ''));
+    if (children.length === 0) continue;
+    blocks.push({ _type: 'block', _key: key(), style: 'normal', children, markDefs });
   }
+
+  if (sourceName || editorialNote) {
+    blocks.push({
+      _type: 'sourceAttribution',
+      _key: key(),
+      sourceName: sourceName || 'Tổng hợp Quốc tế',
+      ...(sourceUrl ? { sourceUrl } : {}),
+      ...(editorialNote ? { note: editorialNote } : {}),
+    });
+  }
+
   return blocks;
 }
 

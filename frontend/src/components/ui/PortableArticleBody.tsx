@@ -137,6 +137,49 @@ const components: PortableTextComponents = {
       </figure>
     ),
     videoEmbed: ({ value }: any) => <YoutubeEmbed url={value?.url} caption={value?.caption} />,
+    faqItem: ({ value }: any) => (
+      <details className="group my-4 rounded-xl border border-gray-200 bg-gray-50/70 p-4 transition-colors open:bg-white open:shadow-sm">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 font-medium text-gray-900">
+          <span className="flex items-center gap-2.5">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-red-100 text-xs font-bold text-red-600">Q</span>
+            <span>{value?.question}</span>
+          </span>
+          <span className="text-gray-400 transition-transform group-open:rotate-180">▾</span>
+        </summary>
+        <div className="mt-3 flex gap-2.5 border-t border-gray-100 pt-3 text-base leading-relaxed text-gray-700">
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-xs font-bold text-emerald-700">A</span>
+          <p className="m-0">{value?.answer}</p>
+        </div>
+      </details>
+    ),
+    sourceAttribution: ({ value }: any) => (
+      <aside className="mt-10 space-y-3">
+        {value?.sourceName && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3">
+            <div className="flex items-center gap-2.5">
+              <span aria-hidden="true" className="text-lg">📰</span>
+              <span className="text-sm font-medium text-gray-900">Nguồn tin gốc: {value.sourceName}</span>
+            </div>
+            {value?.sourceUrl && (
+              <a
+                href={value.sourceUrl}
+                target="_blank"
+                rel="nofollow noopener noreferrer"
+                className="text-sm font-medium text-red-600 no-underline hover:underline"
+              >
+                Xem bài gốc ↗
+              </a>
+            )}
+          </div>
+        )}
+        {value?.note && (
+          <div className="flex items-start gap-2.5 rounded-xl border border-amber-200/80 bg-amber-50/70 px-4 py-3 text-sm text-amber-900/85">
+            <span aria-hidden="true" className="text-base">🛡️</span>
+            <p className="m-0"><strong>Lưu ý biên tập:</strong> {value.note}</p>
+          </div>
+        )}
+      </aside>
+    ),
   },
 };
 

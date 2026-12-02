@@ -134,6 +134,25 @@ export default async function SingleArticlePage({ params }: { params: Promise<{ 
     ],
   };
 
+  const faqItems = (post.body || [])
+    .filter((b: any) => b?._type === 'faqItem' && b?.question && b?.answer)
+    .map((b: any) => ({
+      '@type': 'Question',
+      name: String(b.question).trim(),
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: String(b.answer).trim(),
+      },
+    }));
+
+  const faqLd = faqItems.length > 0
+    ? {
+        '@context': 'https://schema.org',
+        '@type': 'FAQPage',
+        mainEntity: faqItems,
+      }
+    : null;
+
   return (
     <>
       <script
@@ -144,6 +163,12 @@ export default async function SingleArticlePage({ params }: { params: Promise<{ 
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd).replace(/</g, '\\u003c') }}
       />
+      {faqLd && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(faqLd).replace(/</g, '\\u003c') }}
+        />
+      )}
       <SingleArticleClient meta={{ ...post.meta, thumbnail: heroThumb }} slug={slug} allPosts={relatedPosts} content={post.content} body={post.body} />
     </>
   );
