@@ -155,15 +155,21 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ act
 
   const sanity = getSanityClient(true);
   if (!sanity) {
-    const projectId = process.env.NEXT_PUBLIC_SANITY_PROJECT_ID || process.env.SANITY_PROJECT_ID || '';
+    const cfgProjectId = process.env.NEXT_PUBLIC_SANITY_PROJECT_ID || process.env.SANITY_PROJECT_ID || '';
     let tokenPresent = Boolean(process.env.SANITY_API_TOKEN);
-    if (!tokenPresent) {
-      try {
-        const { getCloudflareContext } = require('@opennextjs/cloudflare');
-        tokenPresent = Boolean(getCloudflareContext?.()?.env?.SANITY_API_TOKEN);
-      } catch {}
-    }
-    return NextResponse.json({ success: false, error: 'Sanity write client not configured', missing: { projectId: !projectId, token: !tokenPresent } }, { status: 503 });
+    let ctxErr = '';
+    try {
+      const { getCloudflareContext } = require('@opennextjs/cloudflare');
+      const ctx = getCloudflareContext?.();
+      tokenPresent = tokenPresent || Boolean(ctx?.env?.SANITY_API_TOKEN);
+    } catch (e: any) { ctxErr = String(e?.message || e).slice(0, 80); }
+    // also check via readEnv-style
+    let cfgToken = '';
+    try {
+      const { getCloudflareContext } = require('@opennextjs/cloudflare');
+      cfgToken = getCloudflareContext?.()?.env?.SANITY_API_TOKEN || '';
+    } catch {}
+    return NextResponse.json({ success: false, error: 'Sanity write client not configured', missing: { projectId: !cfgProjectId, token: !tokenPresent }, dbg: { hasProcessToken: Boolean(process.env.SANITY_API_TOKEN), hasCtxToken: Boolean(cfgToken), ctxErr } }, { status: 503 });
   }
 
   const category = normalizeCategory(payload.categories || payload.category);
