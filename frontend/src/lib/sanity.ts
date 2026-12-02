@@ -1,6 +1,16 @@
 import { createClient, type SanityClient } from '@sanity/client';
 
 function readEnv(name: string): string {
+  // Next.js inlines process.env.NEXT_PUBLIC_* only on static literal access.
+  // Dynamic access process.env[name] misses build-time inlined values.
+  if (name === 'NEXT_PUBLIC_SANITY_PROJECT_ID') {
+    const v = process.env.NEXT_PUBLIC_SANITY_PROJECT_ID;
+    if (typeof v === 'string' && v) return v;
+  }
+  if (name === 'NEXT_PUBLIC_SANITY_DATASET') {
+    const v = process.env.NEXT_PUBLIC_SANITY_DATASET;
+    if (typeof v === 'string' && v) return v;
+  }
   const direct = (process.env as any)?.[name];
   if (typeof direct === 'string' && direct) return direct;
   try {
