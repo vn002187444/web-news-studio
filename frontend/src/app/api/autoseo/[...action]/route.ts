@@ -155,7 +155,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ act
 
   const sanity = getSanityClient(true);
   if (!sanity) {
-    return NextResponse.json({ success: false, error: 'Sanity write client not configured' }, { status: 503 });
+    const projectId = process.env.NEXT_PUBLIC_SANITY_PROJECT_ID || process.env.SANITY_PROJECT_ID || '';
+    let tokenPresent = Boolean(process.env.SANITY_API_TOKEN);
+    if (!tokenPresent) {
+      try {
+        const { getCloudflareContext } = require('@opennextjs/cloudflare');
+        tokenPresent = Boolean(getCloudflareContext?.()?.env?.SANITY_API_TOKEN);
+      } catch {}
+    }
+    return NextResponse.json({ success: false, error: 'Sanity write client not configured', missing: { projectId: !projectId, token: !tokenPresent } }, { status: 503 });
   }
 
   const category = normalizeCategory(payload.categories || payload.category);
