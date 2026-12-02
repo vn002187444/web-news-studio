@@ -5,8 +5,8 @@
   "scripts": {
     "dev": "next dev",
     "build": "node scripts/prepare-worker-assets.mjs && next build",
-    "build:worker": "node scripts/prepare-worker-assets.mjs && opennextjs-cloudflare build",
-    "cloudflare:build": "node scripts/prepare-worker-assets.mjs && opennextjs-cloudflare build",
+    "build:worker": "node scripts/prepare-worker-assets.mjs && node scripts/build-worker.mjs",
+    "cloudflare:build": "node scripts/prepare-worker-assets.mjs && node scripts/build-worker.mjs",
     "deploy": "npx wrangler deploy",
     "start": "next start",
     "lint": "eslint",
