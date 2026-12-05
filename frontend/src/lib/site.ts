@@ -9,9 +9,26 @@ export function absoluteUrl(path: string): string {
   return `${SITE_URL}${path}`;
 }
 
+/**
+ * Decode literal \uXXXX / \xNN escapes that leak in from upstream feeds, CMS
+ * payloads or JSON.stringify round-trips (e.g. a title rendered as "it\u2019s").
+ * Without this, escapes end up in <title>, meta description and social cards.
+ */
+export function decodeEscapedUnicode(input: string | null | undefined): string {
+  if (!input) return '';
+  return input
+    .replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+    .replace(/\\x([0-9a-fA-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+}
+
+/** Text that is safe to publish: decoded escapes + collapsed whitespace. */
+export function cleanText(input: string | null | undefined): string {
+  return decodeEscapedUnicode(input).replace(/\s+/g, ' ').trim();
+}
+
 export function toSlug(s: string): string {
   if (!s) return '';
-  return s
+  return decodeEscapedUnicode(s)
     .toLowerCase()
     .replace(/[đĐ]/g, 'd')
     .normalize('NFD')
@@ -20,6 +37,9 @@ export function toSlug(s: string): string {
     .replace(/(^-|-$)+/g, '')
     .slice(0, 80);
 }
+
+/** Route segments that are NOT article categories (legacy / duplicate paths). */
+export const NON_ARTICLE_SEGMENTS = new Set(['bai-viet', 'blog', 'tag']);
 
 export function escapeJsonLd(json: string): string {
   // Ngăn break-out khỏi <script>: </script> / <!-- trong title/content

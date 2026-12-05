@@ -13,6 +13,7 @@ import DefaultTemplate from './_templates/DefaultTemplate';
 
 import { Metadata } from 'next';
 import { getPostsByCategoryUnified } from '@/lib/posts';
+import { NON_ARTICLE_SEGMENTS, cleanText } from '@/lib/site';
 import { optimizeThumbnail } from '@/lib/image';
 import Pagination from '@/components/ui/Pagination';
 
@@ -78,12 +79,12 @@ export default async function CategoryPage({
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
   const { category } = await params;
-  const searchParamsValue = await searchParams;
-  
-  // Validate category
-  if (!CATEGORIES.includes(category)) {
+  // Legacy duplicate paths (/bai-viet, /blog) and unknown segments must be real 404s,
+  // never a 200 listing page (soft-404).
+  if (NON_ARTICLE_SEGMENTS.has(category) || !CATEGORIES.includes(category)) {
     notFound();
   }
+  const searchParamsValue = await searchParams;
 
   // Xử lý phân trang an toàn, chống crash 500
   const pageStr = searchParamsValue?.page;
@@ -101,8 +102,8 @@ export default async function CategoryPage({
   const articles = paginatedPosts.map(post => ({
     id: post.slug,
     slug: post.slug,
-    title: post.meta.title,
-    excerpt: (post.meta.excerpt || '').slice(0, 140),
+    title: cleanText(post.meta.title),
+    excerpt: cleanText(post.meta.excerpt).slice(0, 140),
     category: post.meta.category,
     thumbnail: {
       url: optimizeThumbnail(

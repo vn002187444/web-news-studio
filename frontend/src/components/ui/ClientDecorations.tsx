@@ -2,8 +2,9 @@
 
 import dynamic from 'next/dynamic';
 import React, { ReactNode } from 'react';
+import SmoothScrollProvider from './SmoothScrollProvider';
 
-// Defer heavy client-only interactive components with ssr: false inside a Client Component wrapper
+// Heavy, purely decorative client-only components: safe to skip SSR.
 const HomepagePreloader = dynamic(
   () => import('@/components/ui/HomepagePreloader'),
   { ssr: false }
@@ -14,11 +15,13 @@ const CustomCursor = dynamic(
   { ssr: false }
 );
 
-const SmoothScrollProvider = dynamic(
-  () => import('@/components/ui/SmoothScrollProvider'),
-  { ssr: false, loading: () => null }
-);
-
+/**
+ * IMPORTANT (SEO): children must NEVER be wrapped in a `ssr: false` component.
+ * That makes the whole page bail out to client-side rendering, so crawlers get an
+ * empty HTML shell (0 <h1>, no article body) and notFound() still answers 200.
+ * SmoothScrollProvider is a regular client component: it SSR-renders children and
+ * only mounts Lenis after hydration.
+ */
 export default function ClientDecorations({ children }: { children: ReactNode }) {
   return (
     <>

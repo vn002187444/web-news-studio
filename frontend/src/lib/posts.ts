@@ -1,6 +1,6 @@
 import { getAllPosts as getMdxPosts, getPostBySlugAsync as getMdxPostAsync, type PostMeta } from './mdx';
 import { fetchSanityPosts, fetchSanityPost, fetchSanityByCategory, type SanityArticle } from './sanity';
-import { toSlug } from './site';
+import { toSlug, decodeEscapedUnicode, cleanText } from './site';
 import { cache } from 'react';
 
 export interface UnifiedPost {
@@ -18,16 +18,32 @@ export interface UnifiedPost {
   source: 'sanity' | 'mdx';
 }
 
+/**
+ * Sanity content occasionally carries literal \uXXXX escapes (bad RSS/CMS import).
+ * Decode them at the source so titles, meta descriptions, Portable Text spans and
+ * markdown fallbacks never reach the rendered HTML as "it\u2019s".
+ */
+function decodeDeep(value: any): any {
+  if (typeof value === 'string') return decodeEscapedUnicode(value);
+  if (Array.isArray(value)) return value.map(decodeDeep);
+  if (value && typeof value === 'object') {
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(value)) out[k] = decodeDeep(v);
+    return out;
+  }
+  return value;
+}
+
 function fromSanity(a: SanityArticle): UnifiedPost {
   return {
     slug: a.slug,
     meta: {
-      title: a.title,
-      excerpt: a.excerpt,
+      title: cleanText(a.title),
+      excerpt: cleanText(a.excerpt),
       category: a.category,
       publishedAt: a.publishedAt,
       thumbnail: a.thumbnail,
-      tags: a.tags || [],
+      tags: (a.tags || []).map((tag) => decodeEscapedUnicode(tag)),
       author: a.authorDetail?.name || a.author || 'AI Editor',
       authorAvatar: a.authorDetail?.avatar || '',
       authorRole: a.authorDetail?.role || '',
@@ -36,8 +52,8 @@ function fromSanity(a: SanityArticle): UnifiedPost {
       categoryColor: a.categoryDetail?.color || '',
       slug: a.slug,
     },
-    content: a.content || '',
-    body: a.body,
+    content: decodeEscapedUnicode(a.content || ''),
+    body: a.body ? decodeDeep(a.body) : a.body,
     source: 'sanity',
   };
 }

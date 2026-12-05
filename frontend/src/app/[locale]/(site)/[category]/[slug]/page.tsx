@@ -2,7 +2,7 @@ import { getPostUnified, getAllPostsUnified, UnifiedPost } from '@/lib/posts';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { Metadata } from 'next';
 import SingleArticleClient from './SingleArticleClient';
-import { SITE_URL, absoluteUrl, smartTruncate } from '@/lib/site';
+import { SITE_URL, absoluteUrl, smartTruncate, cleanText, NON_ARTICLE_SEGMENTS } from '@/lib/site';
 import { optimizeThumbnail } from '@/lib/image';
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string; slug: string; category: string }> }): Promise<Metadata> {
@@ -11,32 +11,37 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
 
   if (!post) return {};
 
-  const url = `/${locale}/${category}/${slug}`;
+  // Resolve the canonical category (legacy /bai-viet/, /blog/ segments are not categories).
+  const canonicalCategory = NON_ARTICLE_SEGMENTS.has(category) ? post.meta.category : category;
+  const url = `/${locale}/${canonicalCategory}/${slug}`;
   const ogImageUrl = post.meta.thumbnail ? absoluteUrl(post.meta.thumbnail) : absoluteUrl('/icon-512x512.png');
+  const title = cleanText(post.meta.title);
+  const excerpt = cleanText(post.meta.excerpt);
 
   return {
-    title: post.meta.title,
-    description: smartTruncate(post.meta.excerpt, 155) || post.meta.title,
+    title,
+    description: smartTruncate(excerpt, 155) || title,
     alternates: {
       canonical: url,
       languages: {
-        vi: `/vi/${category}/${slug}`,
-        en: `/en/${category}/${slug}`,
-        'x-default': `/vi/${category}/${slug}`,
+        vi: `/vi/${canonicalCategory}/${slug}`,
+        'x-default': `/vi/${canonicalCategory}/${slug}`,
       },
     },
+    // Vietnamese is the indexable locale; /en stays out of the index (matches root layout).
+    robots: locale === 'en' ? { index: false, follow: true } : { index: true, follow: true },
     openGraph: {
-      title: post.meta.title,
-      description: post.meta.excerpt,
+      title,
+      description: excerpt,
       url,
       type: 'article',
       publishedTime: post.meta.publishedAt,
-      images: [{ url: ogImageUrl, width: 1200, height: 630, alt: post.meta.title }],
+      images: [{ url: ogImageUrl, width: 1200, height: 630, alt: title }],
     },
     twitter: {
       card: 'summary_large_image',
-      title: post.meta.title,
-      description: post.meta.excerpt,
+      title,
+      description: excerpt,
       images: [ogImageUrl],
     },
   };
@@ -64,8 +69,16 @@ export default async function SingleArticlePage({ params }: { params: Promise<{ 
   const post = await getPostUnified(slug);
   const allPosts = await getAllPostsUnified(); // Sanity-first, MDX fallback
 
-  if (!post || post.meta.category !== category) {
+  if (!post) {
     notFound();
+  }
+
+  // One canonical URL per article: /<locale>/<category>/<slug>.
+  // Legacy duplicate paths (/bai-viet/<slug>, /blog/<slug>) and a mismatched
+  // category must 301 to the canonical URL instead of rendering a duplicate.
+  const canonicalCategory = NON_ARTICLE_SEGMENTS.has(category) ? post.meta.category : category;
+  if (category !== canonicalCategory || post.meta.category !== canonicalCategory) {
+    permanentRedirect(`/${locale}/${post.meta.category}/${slug}`);
   }
 
   // Gợi ý "Dành cho bạn" chỉ cần 12 bài gọn nhẹ (slug + meta tối thiểu).
@@ -78,10 +91,12 @@ export default async function SingleArticlePage({ params }: { params: Promise<{ 
     .slice(0, 12)
     .map((p) => ({
       slug: p.slug,
-      meta: { title: p.meta.title, category: p.meta.category, thumbnail: p.meta.thumbnail },
+      meta: { title: cleanText(p.meta.title), category: p.meta.category, thumbnail: p.meta.thumbnail },
     })) as unknown as UnifiedPost[];
 
-  const pageUrl = `${SITE_URL}/${locale}/${category}/${slug}`;
+  const pageUrl = `${SITE_URL}/${locale}/${canonicalCategory}/${slug}`;
+  const postTitle = cleanText(post.meta.title);
+  const postExcerpt = cleanText(post.meta.excerpt);
   // Ảnh hero nén tại nguồn (Sanity/Unsplash transform) — w=1600 cho màn retina
   const heroThumb = optimizeThumbnail(
     post.meta.thumbnail || 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1200&q=80',
@@ -91,8 +106,8 @@ export default async function SingleArticlePage({ params }: { params: Promise<{ 
   const jsonLd = {
     '@context': 'https://schema.org',
     '@type': 'NewsArticle',
-    headline: post.meta.title,
-    description: post.meta.excerpt,
+    headline: postTitle,
+    description: postExcerpt,
     image: [heroThumb],
     datePublished: post.meta.publishedAt,
     dateModified: post.meta.publishedAt,
@@ -123,12 +138,12 @@ export default async function SingleArticlePage({ params }: { params: Promise<{ 
         '@type': 'ListItem',
         position: 2,
         name: post.meta.category,
-        item: `${SITE_URL}/${locale}/${category}`,
+        item: `${SITE_URL}/${locale}/${canonicalCategory}`,
       },
       {
         '@type': 'ListItem',
         position: 3,
-        name: post.meta.title,
+        name: postTitle,
         item: pageUrl,
       },
     ],
@@ -138,10 +153,10 @@ export default async function SingleArticlePage({ params }: { params: Promise<{ 
     .filter((b: any) => b?._type === 'faqItem' && b?.question && b?.answer)
     .map((b: any) => ({
       '@type': 'Question',
-      name: String(b.question).trim(),
+      name: cleanText(String(b.question)),
       acceptedAnswer: {
         '@type': 'Answer',
-        text: String(b.answer).trim(),
+        text: cleanText(String(b.answer)),
       },
     }));
 
@@ -169,7 +184,13 @@ export default async function SingleArticlePage({ params }: { params: Promise<{ 
           dangerouslySetInnerHTML={{ __html: JSON.stringify(faqLd).replace(/</g, '\\u003c') }}
         />
       )}
-      <SingleArticleClient meta={{ ...post.meta, thumbnail: heroThumb }} slug={slug} allPosts={relatedPosts} content={post.content} body={post.body} />
+      <SingleArticleClient
+        meta={{ ...post.meta, title: postTitle, excerpt: postExcerpt, thumbnail: heroThumb }}
+        slug={slug}
+        allPosts={relatedPosts}
+        content={post.content}
+        body={post.body}
+      />
     </>
   );
 }

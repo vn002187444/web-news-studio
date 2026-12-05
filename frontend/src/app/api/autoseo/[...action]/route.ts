@@ -145,10 +145,25 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ act
     return NextResponse.json({ success: false, error: 'Invalid JSON payload' }, { status: 400 });
   }
 
-  const title = String(payload.title || '').trim();
+  const decodeEscapedUnicode = (s: string) => String(s || '')
+    .replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+    .replace(/\\x([0-9a-fA-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+  const clean = (s: unknown) => decodeEscapedUnicode(String(s || ''))
+    .replace(/^```(?:markdown|md|html)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .replace(/^---[\s\S]*?---\s*/m, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const title = clean(payload.title);
   const slug = String(payload.slug || '').trim();
-  const contentMarkdown = String(payload.contentMarkdown || payload.content || '').trim();
-  const excerpt = String(payload.excerpt || payload.seo?.metaDescription || '').trim().slice(0, 500);
+  const contentMarkdown = decodeEscapedUnicode(String(payload.contentMarkdown || payload.content || ''))
+    .replace(/^\uFEFF/, '')
+    .replace(/^```(?:markdown|md)?\s*\n?/i, '')
+    .replace(/\n?```\s*$/i, '')
+    .replace(/^---\n[\s\S]*?\n---\n*/m, '')
+    .trim();
+  const excerpt = clean(payload.excerpt || payload.seo?.metaDescription || payload.metaDescription || '').slice(0, 500);
   if (!title || !slug || !contentMarkdown) {
     return NextResponse.json({ success: false, error: 'Missing required fields: title, slug, contentMarkdown' }, { status: 400 });
   }
