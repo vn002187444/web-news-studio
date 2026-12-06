@@ -61,46 +61,6 @@ export function isLegacyBoilerplateContent(input: string | null | undefined): bo
 }
 
 
-/**
- * Legacy AutoSEO boilerplate produced during early news-ingest.
- * Keep pages live, but noindex/exclude from sitemaps until regenerated.
- */
-export const LEGACY_BOILERPLATE_SIGNATURES = [
-  'Bài viết tóm lược bối cảnh, điểm chính và tác động thực tiễn',
-  'đang thu hút chú ý và cần được theo dõi qua nguồn thông tin đáng tin cậy',
-];
-
-export function isLegacyBoilerplateContent(input: string | null | undefined): boolean {
-  const text = cleanText(input);
-  if (!text) return false;
-  let hits = 0;
-  for (const sig of LEGACY_BOILERPLATE_SIGNATURES) {
-    if (text.includes(sig)) hits++;
-  }
-  return hits >= 1;
-}
-
-
-/**
- * Legacy AutoSEO boilerplate produced during early news-ingest.
- * Keep pages live, but noindex/exclude from sitemaps until regenerated.
- */
-export const LEGACY_BOILERPLATE_SIGNATURES = [
-  'Bài viết tóm lược bối cảnh, điểm chính và tác động thực tiễn',
-  'đang thu hút chú ý và cần được theo dõi qua nguồn thông tin đáng tin cậy',
-];
-
-export function isLegacyBoilerplateContent(input: string | null | undefined): boolean {
-  const text = cleanText(input);
-  if (!text) return false;
-  let hits = 0;
-  for (const sig of LEGACY_BOILERPLATE_SIGNATURES) {
-    if (text.includes(sig)) hits++;
-  }
-  return hits >= 1;
-}
-
-
 export function escapeJsonLd(json: string): string {
   // Ngăn break-out khỏi <script>: </script> / <!-- trong title/content
   return json.replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026');
