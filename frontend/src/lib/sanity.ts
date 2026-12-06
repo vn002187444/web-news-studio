@@ -129,7 +129,7 @@ export interface SanityArticle {
 const LIST_QUERY = `*[_type == "article" && defined(slug.current)] | order(publishedAt desc) [0...100] {
   _id,
   "slug": slug.current,
-  title, excerpt, category, tags, thumbnail, author, publishedAt, "authorDetail": authorRef->{name, role, bio, avatar}, "categoryDetail": categoryRef->{title, icon, color}
+  title, excerpt, content, category, tags, thumbnail, author, publishedAt, "authorDetail": authorRef->{name, role, bio, avatar}, "categoryDetail": categoryRef->{title, icon, color}
 }`;
 
 const BY_SLUG_QUERY = `*[_type == "article" && slug.current == $slug][0] {

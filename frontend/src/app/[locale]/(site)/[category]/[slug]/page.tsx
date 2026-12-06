@@ -2,7 +2,7 @@ import { getPostUnified, getAllPostsUnified, UnifiedPost } from '@/lib/posts';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { Metadata } from 'next';
 import SingleArticleClient from './SingleArticleClient';
-import { SITE_URL, absoluteUrl, smartTruncate, cleanText, NON_ARTICLE_SEGMENTS } from '@/lib/site';
+import { SITE_URL, absoluteUrl, smartTruncate, cleanText, NON_ARTICLE_SEGMENTS, isLegacyBoilerplateContent } from '@/lib/site';
 import { optimizeThumbnail } from '@/lib/image';
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string; slug: string; category: string }> }): Promise<Metadata> {
@@ -17,6 +17,14 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   const ogImageUrl = post.meta.thumbnail ? absoluteUrl(post.meta.thumbnail) : absoluteUrl('/icon-512x512.png');
   const title = cleanText(post.meta.title);
   const excerpt = cleanText(post.meta.excerpt);
+  // Vietnamese is the indexable locale; /en stays out of the index (matches root layout).
+  // Legacy low-quality boilerplate imports stay live but are noindexed until regenerated.
+  const isLegacyThin = isLegacyBoilerplateContent(post.content)
+    || isLegacyBoilerplateContent(post.meta?.excerpt)
+    || isLegacyBoilerplateContent(post.meta?.title);
+  const robots = (locale === 'en' || isLegacyThin)
+    ? { index: false, follow: true }
+    : { index: true, follow: true };
 
   return {
     title,
@@ -28,8 +36,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
         'x-default': `/vi/${canonicalCategory}/${slug}`,
       },
     },
-    // Vietnamese is the indexable locale; /en stays out of the index (matches root layout).
-    robots: locale === 'en' ? { index: false, follow: true } : { index: true, follow: true },
+    robots,
     openGraph: {
       title,
       description: excerpt,

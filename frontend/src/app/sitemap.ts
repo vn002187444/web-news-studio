@@ -1,6 +1,6 @@
 import { MetadataRoute } from 'next';
 import { getAllPostsUnified, getAllTagsUnified } from '@/lib/posts';
-import { SITE_URL } from '@/lib/site';
+import { SITE_URL, isLegacyBoilerplateContent } from '@/lib/site';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = SITE_URL;
@@ -30,7 +30,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }));
   });
 
-  const articleRoutes: MetadataRoute.Sitemap = posts.flatMap((article) =>
+  const indexablePosts = posts.filter((article) => {
+    const content = (article as any).content || '';
+    const excerpt = article.meta?.excerpt || '';
+    const title = article.meta?.title || '';
+    return !isLegacyBoilerplateContent(content) && !isLegacyBoilerplateContent(excerpt) && !isLegacyBoilerplateContent(title);
+  });
+
+  const articleRoutes: MetadataRoute.Sitemap = indexablePosts.flatMap((article) =>
     indexableLocales.map((locale) => ({
       url: `${baseUrl}/${locale}/${article.meta.category}/${article.slug}`,
       lastModified: new Date(article.meta.publishedAt),

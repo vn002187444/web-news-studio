@@ -60,7 +60,20 @@ function MarkdownInlineImage({ src, alt, ...props }: React.ImgHTMLAttributes<HTM
 export default function MarkdownBody({ content }: { content: string }) {
   const normalizedContent = useMemo(() => {
     if (!content) return '';
-    return content.replace(/\bclassName\s*=/g, 'class=');
+    let s = content;
+    // Some upstream payloads store literal escape sequences instead of real chars.
+    if (s.includes('\\n') || s.includes('\\t') || s.includes('\\u') || s.includes('\\x')) {
+      const hasRealNewline = s.includes('\n');
+      if (!hasRealNewline && s.includes('\\n')) {
+        s = s.replace(/\\r\\n/g, '\n').replace(/\\n/g, '\n').replace(/\\t/g, '\t').replace(/\\r/g, '\r').replace(/\\"/g, '"');
+      }
+      if (s.includes('\\u') || s.includes('\\x')) {
+        s = s
+          .replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+          .replace(/\\x([0-9a-fA-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+      }
+    }
+    return s.replace(/\bclassName\s*=/g, 'class=');
   }, [content]);
 
   return (

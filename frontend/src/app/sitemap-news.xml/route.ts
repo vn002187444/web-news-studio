@@ -1,5 +1,5 @@
 import { getAllPostsUnified } from '@/lib/posts';
-import { SITE_URL } from '@/lib/site';
+import { SITE_URL, isLegacyBoilerplateContent } from '@/lib/site';
 import { NextResponse } from 'next/server';
 
 export const revalidate = 3600; // Cache for 1 hour
@@ -13,7 +13,9 @@ export async function GET() {
 
   const recentPosts = posts.filter(post => {
     const pubDate = new Date(post.meta.publishedAt);
-    return pubDate >= fortyEightHoursAgo;
+    const content = (post as any).content || '';
+    const isLegacy = isLegacyBoilerplateContent(content) || isLegacyBoilerplateContent(post.meta?.excerpt) || isLegacyBoilerplateContent(post.meta?.title);
+    return pubDate >= fortyEightHoursAgo && !isLegacy;
   });
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
