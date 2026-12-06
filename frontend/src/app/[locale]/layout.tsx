@@ -5,6 +5,7 @@ import MobileBottomNav from "@/components/ui/MobileBottomNav";
 import { SearchProvider } from "@/components/ui/SearchProvider";
 import ClientDecorations from "@/components/ui/ClientDecorations";
 import type { Metadata } from "next";
+// @ts-ignore -- next/font/google named exports are resolved by Next.js build; types missing in this install layout
 import { Inter, Playfair_Display, Space_Mono } from "next/font/google";
 import "../globals.css";
 
