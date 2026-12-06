@@ -66,6 +66,6 @@
     "typescript": "^7.0.2"
   },
   "overrides": {
-    "@swc/core": "1.16.30"
+    "@swc/core": "1.15.33"
   }
 }
