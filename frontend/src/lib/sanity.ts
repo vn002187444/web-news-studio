@@ -27,7 +27,7 @@ function readEnv(name: string): string {
 }
 
 function getSanityConfig() {
-  const projectId = readEnv('NEXT_PUBLIC_SANITY_PROJECT_ID') || readEnv('SANITY_PROJECT_ID');
+  const projectId = readEnv('NEXT_PUBLIC_SANITY_PROJECT_ID') || readEnv('SANITY_PROJECT_ID') || 'cb3cdnq7';
   const dataset = readEnv('NEXT_PUBLIC_SANITY_DATASET') || readEnv('SANITY_DATASET') || 'production';
   const apiVersion = readEnv('SANITY_API_VERSION') || '2026-01-01';
   const token = readEnv('SANITY_API_TOKEN');
