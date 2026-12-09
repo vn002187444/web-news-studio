@@ -101,15 +101,22 @@ async function checkSystem() {
     }
   }
 
-  for (const feed of RSS_FEEDS) {
-    try {
-      const data = await fetchFeedResilient(feed.url);
-      const itemCount = data.items?.length || 0;
-      const latest = data.items?.[0]?.title || 'Không có tiêu đề';
-      console.log(`✅ [${feed.category.toUpperCase()}] [${feed.country}] ${feed.name}: OK (${itemCount} tin) | Mới nhất: "${latest.slice(0, 45)}..."`);
-    } catch (err: any) {
-      console.log(`❌ [${feed.category.toUpperCase()}] [${feed.country}] ${feed.name}: Lỗi tải RSS (${err.message})`);
-    }
+  const RSS_BATCH_SIZE = 8;
+  for (let i = 0; i < RSS_FEEDS.length; i += RSS_BATCH_SIZE) {
+    const batch = RSS_FEEDS.slice(i, i + RSS_BATCH_SIZE);
+    const lines = await Promise.all(
+      batch.map(async (feed) => {
+        try {
+          const data = await fetchFeedResilient(feed.url);
+          const itemCount = data.items?.length || 0;
+          const latest = data.items?.[0]?.title || 'Không có tiêu đề';
+          return `✅ [${feed.category.toUpperCase()}] [${feed.country}] ${feed.name}: OK (${itemCount} tin) | Mới nhất: "${latest.slice(0, 45)}..."`;
+        } catch (err: any) {
+          return `❌ [${feed.category.toUpperCase()}] [${feed.country}] ${feed.name}: Lỗi tải RSS (${err.message})`;
+        }
+      })
+    );
+    lines.forEach((line) => console.log(line));
   }
 
   console.log('\n==============================================');

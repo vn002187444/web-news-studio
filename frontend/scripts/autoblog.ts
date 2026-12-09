@@ -114,7 +114,11 @@ async function rewriteArticle(title: string, content: string, category: string, 
   }
 
   try {
-    const model = genAI.getGenerativeModel({ model: GEMINI_MODEL });
+    const candidateModels = Array.from(new Set([
+      GEMINI_MODEL,
+      'gemini-2.5-flash',
+      'gemini-2.5-flash-lite'
+    ].filter(Boolean)));
     const candidateLinksText = candidateSlugs.length > 0 ? candidateSlugs.map(s => `- /vi/${category}/${s}`).join('\n') : `- /vi/${category}`;
     const factsBlock = keyFacts && keyFacts.length > 0 ? ('\n       Dữ kiện cốt lõi (Fact Anchors): ' + keyFacts.join('; ') + (angle ? '\n       Góc nhìn phân tích: ' + angle : '')) : '';
     const keywordsBlock = targetKeywords && targetKeywords.length > 0 ? ('\n       Từ khóa trọng tâm AEO/GEO cần tối ưu: ' + targetKeywords.join(', ')) : '';
@@ -181,56 +185,41 @@ ${candidateLinksText}
       }
     `;
 
-    let retries = 2;
-    let delay = 2000;
     let sawOverload = false;
-    while (retries >= 0) {
-      try {
-        const result = await model.generateContent(prompt);
-        const responseText = result.response.text();
-        const cleanJson = responseText.replace(/```json/g, '').replace(/```/g, '').trim();
-        return JSON.parse(cleanJson);
-      } catch (err: any) {
-        if (err?.status === 503 || err?.status === 429) {
-          sawOverload = true;
-        }
-        if (retries > 0 && (err?.status === 503 || err?.status === 429)) {
-          console.warn(`⏳ Gemini API đang quá tải (${err.status}), đang thử lại sau ${delay / 1000} giây... (còn ${retries} lần)`);
-          await sleep(delay);
-          delay *= 2;
-          retries--;
-        } else {
-          console.error('Error generating content with Gemini:', err);
-          break; // Thoát vòng lặp để xử lý fallback
+    for (const modelName of candidateModels) {
+      const model = genAI.getGenerativeModel({ model: modelName });
+      let retries = 2;
+      let delay = 2000;
+      while (retries >= 0) {
+        try {
+          const result = await model.generateContent(prompt);
+          const responseText = result.response.text();
+          const cleanJson = responseText.replace(/```json/g, '').replace(/```/g, '').trim();
+          return JSON.parse(cleanJson);
+        } catch (err: any) {
+          if (err?.status === 503 || err?.status === 429) {
+            sawOverload = true;
+          }
+          if (retries > 0 && (err?.status === 503 || err?.status === 429)) {
+            console.warn(`⏳ Gemini (${modelName}) quá tải (${err.status}), thử lại sau ${delay / 1000}s... (còn ${retries} lần)`);
+            await sleep(delay);
+            delay *= 2;
+            retries--;
+          } else {
+            console.warn(`⚠️ Model ${modelName} thất bại (${err?.status || err?.message || 'unknown'}), chuyển model dự phòng...`);
+            break;
+          }
         }
       }
     }
 
-    // Fallback logic when API repeatedly fails
-    console.warn(`⚠️ Gemini API thất bại liên tục, sử dụng nội dung fallback cho bài viết: ${title}`);
-
-    const fb = createFallbackArticle(title, content);
-    (fb as any).__geminiOverloaded = sawOverload;
-    return fb;
+    // Không xuất bản bài stub [Auto-Generated] lên production khi tất cả model AI thất bại
+    console.warn(`⏭️ Tất cả Gemini models thất bại cho "${title}". Bỏ qua xuất bản để tránh tạo bài stub.`);
+    return { __skipPublish: true, __geminiOverloaded: sawOverload };
   } catch (error) {
     console.error('Error in rewriteArticle:', error);
-    return createFallbackArticle(title, content);
+    return null;
   }
-}
-
-function createFallbackArticle(title: string, content: string) {
-  const fallbackSlug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '');
-  const fallbackExcerpt = typeof content === 'string' ? content.replace(/<[^>]+>/g, '').substring(0, 150) + '...' : 'Nội dung đang được cập nhật...';
-
-  return {
-    title: `[Auto-Generated] ${title}`,
-    slug: fallbackSlug,
-    excerpt: fallbackExcerpt,
-    tags: ['Auto-Generated', 'News'],
-    takeaways: ['Nội dung gốc chưa qua xử lý AI.'],
-    faq: [],
-    content: `> **Cảnh báo:** Bài viết này được tạo tự động mà không qua quá trình xử lý của AI do hệ thống API đang quá tải.\n\n${content}`
-  };
 }
 
 // Hàm Sleep để tránh Rate Limit API & Quá tải CPU
@@ -515,7 +504,7 @@ async function runAutoblogger() {
           consecutiveOverloads = 0;
         }
 
-        if (!rewritten) continue;
+        if (!rewritten || (rewritten as any).__skipPublish) continue;
         if (!rewritten.title || !rewritten.slug || !rewritten.content) {
           console.error('❌ AI trả thiếu trường bắt buộc (title/slug/content), bỏ qua bài.');
           continue;

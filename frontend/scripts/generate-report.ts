@@ -234,36 +234,43 @@ async function main() {
     }
   }
 
-  for (const feed of RSS_FEEDS) {
-    const start = Date.now();
-    try {
-      const data = await fetchFeedResilient(feed.url);
-      const latency = Date.now() - start;
-      const count = data.items?.length || 0;
-      const latest = data.items?.[0]?.title || 'Không có tiêu đề';
-      feedResults.push({
-        name: feed.name,
-        category: feed.category,
-        country: feed.country,
-        status: 'OK',
-        count,
-        latest,
-        latency,
-      });
-      console.log(`  ✅ [${feed.country}] ${feed.name}: ${count} tin (${latency}ms)`);
-    } catch (err: any) {
-      const latency = Date.now() - start;
-      feedResults.push({
-        name: feed.name,
-        category: feed.category,
-        country: feed.country,
-        status: `LỖI (${err.message})`,
-        count: 0,
-        latest: 'Không thể kết nối',
-        latency,
-      });
-      console.log(`  ❌ [${feed.country}] ${feed.name}: Lỗi (${err.message})`);
-    }
+  const RSS_BATCH_SIZE = 8;
+  for (let i = 0; i < RSS_FEEDS.length; i += RSS_BATCH_SIZE) {
+    const batch = RSS_FEEDS.slice(i, i + RSS_BATCH_SIZE);
+    const batchResults = await Promise.all(
+      batch.map(async (feed) => {
+        const start = Date.now();
+        try {
+          const data = await fetchFeedResilient(feed.url);
+          const latency = Date.now() - start;
+          const count = data.items?.length || 0;
+          const latest = data.items?.[0]?.title || 'Không có tiêu đề';
+          console.log(`  ✅ [${feed.country}] ${feed.name}: ${count} tin (${latency}ms)`);
+          return {
+            name: feed.name,
+            category: feed.category,
+            country: feed.country,
+            status: 'OK',
+            count,
+            latest,
+            latency,
+          };
+        } catch (err: any) {
+          const latency = Date.now() - start;
+          console.log(`  ❌ [${feed.country}] ${feed.name}: Lỗi (${err.message})`);
+          return {
+            name: feed.name,
+            category: feed.category,
+            country: feed.country,
+            status: `LỖI (${err.message})`,
+            count: 0,
+            latest: 'Không thể kết nối',
+            latency,
+          };
+        }
+      })
+    );
+    feedResults.push(...batchResults);
   }
 
   // 5. Phân tích các chuyên mục cần bù bài (Starvation Check)

@@ -3,7 +3,7 @@
  *
  * Tận dụng Cloudflare Workers AI trên Free Tier (giới hạn 10,000 Neurons/ngày).
  * Tích hợp cơ chế Quota Guard để đảm bảo không vượt quá hạn ngạch:
- * - Ưu tiên các model siêu nhẹ như @cf/meta/llama-3.2-1b-instruct (~50-80 neurons/call).
+ * - Ưu tiên các model siêu nhẹ như @cf/ibm-granite/granite-4.0-h-micro (~50-80 neurons/call).
  * - Tự động ngắt khi chạm ngưỡng an toàn 7,500 Neurons/ngày và chuyển sang Heuristic.
  */
 
@@ -59,7 +59,7 @@ export async function preFilterWithWorkersAi(
 
   try {
     // 2. Chạy model 1B siêu nhẹ để tiết kiệm tối đa Neurons
-    const response = await env.AI.run('@cf/meta/llama-3.2-1b-instruct', {
+    const response = await env.AI.run('@cf/ibm-granite/granite-4.0-h-micro', {
       messages: [
         {
           role: 'system',
@@ -172,7 +172,7 @@ export async function analyzeNewsWithWorkersAi(
         return fallback();
       }
 
-      const aiRes = await env.AI.run('@cf/meta/llama-3.2-1b-instruct', {
+      const aiRes = await env.AI.run('@cf/ibm-granite/granite-4.0-h-micro', {
         messages: promptMessages,
         max_tokens: 150,
       });
@@ -188,14 +188,14 @@ export async function analyzeNewsWithWorkersAi(
         return fallback();
       }
       // 2. Chạy trong môi trường Node.js / GitHub Actions qua Cloudflare REST API
-      const url = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/@cf/meta/llama-3.2-1b-instruct`;
+      const url = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/@cf/ibm-granite/granite-4.0-h-micro`;
       const res = await fetch(url, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${apiToken}`,
         },
-        signal: AbortSignal.timeout(6000),
+        signal: AbortSignal.timeout(12000),
         body: JSON.stringify({
           messages: promptMessages,
           max_tokens: 150,
@@ -203,7 +203,7 @@ export async function analyzeNewsWithWorkersAi(
       });
 
       if (!res.ok) {
-        if (res.status === 401 || res.status === 403) {
+        if (res.status === 401 || res.status === 403 || res.status === 410) {
           workersAiRestDisabledReason = `HTTP ${res.status}`;
           console.warn(`⚠️ [Workers AI] REST API Error ${res.status} — tạm ngưng gọi REST trong lượt này, dùng heuristic fallback.`);
         } else {

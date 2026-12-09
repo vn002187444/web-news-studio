@@ -8,7 +8,7 @@
  *    - Cắt ngắn chuỗi XML (slice 40,000 ký tự đầu) trước khi regex để tiết kiệm 80% thời gian CPU.
  *    - Chạy song song (Promise.allSettled) giảm tổng thời gian chờ từ 15s xuống < 3s.
  *    - Giới hạn tối đa 2 tin/feed và 6 tin/chu kỳ để bảo toàn dưới ngưỡng 50 subrequests.
- * 3. Dùng Cloudflare Workers AI (@cf/meta/llama-3.2-1b-instruct) siêu nhẹ (~50ms/lần)
+ * 3. Dùng Cloudflare Workers AI (@cf/ibm-granite/granite-4.0-h-micro) siêu nhẹ (~50ms/lần)
  *    để tiền kiểm duyệt tin trước khi kích hoạt GitHub Actions.
  */
 
@@ -114,7 +114,7 @@ async function handleRssCheck(env: Env) {
       if (env.AI && subrequestCount < 40) {
         try {
           subrequestCount++;
-          const aiRes = await env.AI.run('@cf/meta/llama-3.2-1b-instruct', {
+          const aiRes = await env.AI.run('@cf/ibm-granite/granite-4.0-h-micro', {
             messages: [
               { role: 'system', content: 'You are a news evaluator. If this title is relevant news, respond PASS, else SKIP.' },
               { role: 'user', content: item.title },
