@@ -16,6 +16,7 @@ export function absoluteUrl(path: string): string {
  */
 export function decodeEscapedUnicode(input: string | null | undefined): string {
   if (!input) return '';
+  if (!input.includes('\\')) return input;
   return input
     .replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
     .replace(/\\x([0-9a-fA-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
@@ -26,9 +27,13 @@ export function cleanText(input: string | null | undefined): string {
   return decodeEscapedUnicode(input).replace(/\s+/g, ' ').trim();
 }
 
+const slugMemo = new Map<string, string>();
+
 export function toSlug(s: string): string {
   if (!s) return '';
-  return decodeEscapedUnicode(s)
+  const cached = slugMemo.get(s);
+  if (cached !== undefined) return cached;
+  const slug = decodeEscapedUnicode(s)
     .toLowerCase()
     .replace(/[đĐ]/g, 'd')
     .normalize('NFD')
@@ -36,6 +41,9 @@ export function toSlug(s: string): string {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/(^-|-$)+/g, '')
     .slice(0, 80);
+  if (slugMemo.size >= 4096) slugMemo.clear();
+  slugMemo.set(s, slug);
+  return slug;
 }
 
 /** Route segments that are NOT article categories (legacy / duplicate paths). */

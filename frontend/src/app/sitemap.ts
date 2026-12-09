@@ -31,6 +31,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   });
 
   const indexablePosts = posts.filter((article) => {
+    if (article.meta?.isLegacyBoilerplate) return false;
     const content = (article as any).content || '';
     const excerpt = article.meta?.excerpt || '';
     const title = article.meta?.title || '';

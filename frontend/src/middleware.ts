@@ -37,11 +37,12 @@ export default function middleware(request: NextRequest) {
 
   const { pathname, search } = request.nextUrl;
 
-  // 1. Chặn đứng các bot / scanner thăm dò file nhạy cảm và lỗ hổng (.env, .git, .aws, .php, wp-admin...)
-  // Trả về 404 Not Found ngay tại tầng Edge trong 0.01ms, ngăn next-intl gọi headers() gây lỗi HTTP 500
+  // 1. Chặn đứng các bot / scanner thăm dò file nhạy cảm và lỗ hổng (.env, .git, .aws, .json, .yml, .sql, .php, wp-admin...)
+  // Trả về 404 Not Found ngay tại tầng Edge trong 0.01ms, ngăn lọt vào [locale] khiến next-intl gọi headers() gây HTTP 500
   if (
-    /^\/(\.env|\.git|\.aws|\.svn|\.config|wp-admin|wp-login|xmlrpc)/i.test(pathname) ||
-    /\.(env|git|yml|yaml|ini|sql|bak|config|php|asp|aspx)$/i.test(pathname)
+    /^\/(\.env|\.git|\.aws|\.svn|\.config|\.npmrc|\.bash_history|wp-admin|wp-login|xmlrpc)/i.test(pathname) ||
+    /\.(env|git|yml|yaml|ini|sql|bak|config|php|asp|aspx|json|js|md|key|save|old|log|sh|py|rb|pl|cgi)$/i.test(pathname) ||
+    (!/^\/(vi|en)(\/|$)/i.test(pathname) && pathname.includes('.'))
   ) {
     return new NextResponse('Not Found', {
       status: 404,
@@ -98,12 +99,10 @@ export default function middleware(request: NextRequest) {
 }
 
 export const config = {
-  // Bỏ qua api/studio/_next/static để middleware i18n không chặn sitemap, robots, assets, CMS
-  // Bổ sung pattern để bắt probe files (.env, .git, wp-*, .php) chặn sớm 404
+  // Bỏ qua api/studio/_next và các file static thật sự; mọi đường dẫn dot-file/scanner khác (config.json, credentials.json...) đi qua middleware để trả 404 sạch
   matcher: [
     '/',
     '/(vi|en)/:path*',
-    '/((?!api|studio|_next|_vercel|.*\\..*).*)',
-    '/(\\.env.*|\\.git.*|\\.aws.*|wp-.*|.*\\.php)'
+    '/((?!api|studio|_next|_vercel|images/|data/|favicon\\.ico|apple-icon\\.png|icon\\.svg|icon-192x192\\.png|icon-512x512\\.png|file\\.svg|globe\\.svg|next\\.svg|vercel\\.svg|window\\.svg|robots\\.txt|sitemap\\.xml|sitemap-news\\.xml|manifest\\.webmanifest|llms\\.txt).*)'
   ]
 };

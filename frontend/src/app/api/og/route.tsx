@@ -8,7 +8,7 @@ export async function GET(request: Request) {
     const title = (searchParams.get('title') || 'News Studio - Kỷ Nguyên Báo Chí Tương Lai').slice(0, 140);
     const category = (searchParams.get('category') || 'TIN TỨC').slice(0, 30);
 
-    return new ImageResponse(
+    const imageResponse = new ImageResponse(
       (
         <div
           style={{
@@ -76,6 +76,14 @@ export async function GET(request: Request) {
         height: 630,
       }
     );
+    // Buffer stream inside try/catch so async resvg/font errors fall back cleanly instead of leaking 500
+    const pngBuffer = await imageResponse.arrayBuffer();
+    return new Response(pngBuffer, {
+      headers: {
+        'Content-Type': 'image/png',
+        'Cache-Control': 'public, max-age=86400, s-maxage=604800',
+      },
+    });
   } catch (e: unknown) {
     if (e instanceof Error) {
       console.error(`Failed to generate OG image: ${e.message}`);

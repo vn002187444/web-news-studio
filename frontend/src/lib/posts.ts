@@ -12,6 +12,7 @@ export interface UnifiedPost {
     authorBio?: string;
     categoryIcon?: string;
     categoryColor?: string;
+    isLegacyBoilerplate?: boolean;
   };
   content: string;
   body?: any[]; // Portable Text (Sanity mới) — ưu tiên render
@@ -51,8 +52,9 @@ function fromSanity(a: SanityArticle): UnifiedPost {
       categoryIcon: a.categoryDetail?.icon || '',
       categoryColor: a.categoryDetail?.color || '',
       slug: a.slug,
+      isLegacyBoilerplate: Boolean(a.isLegacyBoilerplate),
     },
-    content: decodeEscapedUnicode(a.content || ''),
+    content: a.content ? decodeEscapedUnicode(a.content) : '',
     body: a.body ? decodeDeep(a.body) : a.body,
     source: 'sanity',
   };
@@ -62,21 +64,45 @@ function fromMdx(p: { slug: string; meta: PostMeta; content: string }): UnifiedP
   return { ...p, source: 'mdx' };
 }
 
+const UNIFIED_CACHE_TTL_MS = 60_000;
+let unifiedCache: { expiresAt: number; data: UnifiedPost[] } | null = null;
+let unifiedInflight: Promise<UnifiedPost[]> | null = null;
+
 /** Sanity-first, MDX fallback. Chưa config Sanity → dùng MDX như cũ (build không vỡ). */
 export const getAllPostsUnified = cache(async (): Promise<UnifiedPost[]> => {
-  const mdx = getMdxPosts().map(fromMdx);
-  try {
-    const sanity = await fetchSanityPosts();
-    if (!sanity || sanity.length === 0) return mdx;
-    const sanityPosts = sanity.map(fromSanity);
-    const seen = new Set(sanityPosts.map((p) => p.slug));
-    const onlyMdx = mdx.filter((p) => !seen.has(p.slug));
-    return [...sanityPosts, ...onlyMdx].sort(
-      (a, b) => new Date(b.meta.publishedAt).getTime() - new Date(a.meta.publishedAt).getTime()
-    );
-  } catch {
-    return mdx;
+  const now = Date.now();
+  if (unifiedCache && unifiedCache.expiresAt > now) {
+    return unifiedCache.data;
   }
+  if (unifiedInflight) return unifiedInflight;
+
+  unifiedInflight = (async () => {
+    const mdx = getMdxPosts().map(fromMdx);
+    try {
+      const sanity = await fetchSanityPosts();
+      if (!sanity || sanity.length === 0) {
+        unifiedCache = { expiresAt: Date.now() + UNIFIED_CACHE_TTL_MS, data: mdx };
+        return mdx;
+      }
+      const sanityPosts = sanity.map(fromSanity);
+      const seen = new Set(sanityPosts.map((p) => p.slug));
+      const onlyMdx = mdx.filter((p) => !seen.has(p.slug));
+      const merged = [...sanityPosts, ...onlyMdx].map((post) => ({
+        post,
+        time: Date.parse(post.meta.publishedAt) || 0,
+      }));
+      merged.sort((a, b) => b.time - a.time);
+      const sorted = merged.map((x) => x.post);
+      unifiedCache = { expiresAt: Date.now() + UNIFIED_CACHE_TTL_MS, data: sorted };
+      return sorted;
+    } catch {
+      return mdx;
+    } finally {
+      unifiedInflight = null;
+    }
+  })();
+
+  return unifiedInflight;
 });
 
 export const getPostUnified = cache(async (slug: string): Promise<UnifiedPost | null> => {
@@ -143,6 +169,44 @@ export function resolveTagAlias(slug: string): string {
   return TAG_ALIASES[s] || s;
 }
 
+interface TagIndex {
+  allTags: { tag: string; slug: string; count: number }[];
+  bySlug: Map<string, { tag: string; posts: UnifiedPost[] }>;
+}
+
+const tagIndexCache = new WeakMap<UnifiedPost[], TagIndex>();
+
+function getTagIndex(all: UnifiedPost[]): TagIndex {
+  const cached = tagIndexCache.get(all);
+  if (cached) return cached;
+
+  const bySlug = new Map<string, { tag: string; posts: UnifiedPost[] }>();
+  for (const p of all) {
+    const seenForPost = new Set<string>();
+    for (const t of p.meta.tags || []) {
+      const raw = tagToSlug(t);
+      if (!raw) continue;
+      const canonical = resolveTagAlias(raw);
+      if (seenForPost.has(canonical)) continue;
+      seenForPost.add(canonical);
+      let entry = bySlug.get(canonical);
+      if (!entry) {
+        entry = { tag: t, posts: [] };
+        bySlug.set(canonical, entry);
+      }
+      entry.posts.push(p);
+    }
+  }
+
+  const allTags = [...bySlug.entries()]
+    .map(([slug, v]) => ({ tag: v.tag, slug, count: v.posts.length }))
+    .sort((a, b) => b.count - a.count);
+
+  const built: TagIndex = { allTags, bySlug };
+  tagIndexCache.set(all, built);
+  return built;
+}
+
 /** Lấy bài theo tag (so khớp slug hóa, hỗ trợ alias, không phân biệt hoa thường). Tag không tồn tại → []. */
 export async function getPostsByTagUnified(tagSlug: string): Promise<{ tag: string; canonicalSlug: string; isAlias: boolean; posts: UnifiedPost[] }> {
   const rawSlug = (tagSlug || '').toLowerCase().trim().slice(0, 80);
@@ -150,33 +214,19 @@ export async function getPostsByTagUnified(tagSlug: string): Promise<{ tag: stri
   const isAlias = rawSlug !== canonicalSlug;
 
   const all = await getAllPostsUnified();
-  const matched = all.filter((p) => (p.meta.tags || []).some((t) => {
-    const s = tagToSlug(t);
-    return s === canonicalSlug || s === rawSlug;
-  }));
-  const tag = matched[0]?.meta.tags?.find((t) => {
-    const s = tagToSlug(t);
-    return s === canonicalSlug || s === rawSlug;
-  }) || (canonicalSlug.replace(/-/g, ' '));
+  const { bySlug } = getTagIndex(all);
+  const hit = bySlug.get(canonicalSlug) || bySlug.get(rawSlug);
 
-  return { tag, canonicalSlug, isAlias, posts: matched };
+  return {
+    tag: hit?.tag || canonicalSlug.replace(/-/g, ' '),
+    canonicalSlug,
+    isAlias,
+    posts: hit?.posts || [],
+  };
 }
 
 /** Liệt kê mọi tag đang có bài (kèm số lượng) — dùng cho generateStaticParams + tag cloud. */
 export async function getAllTagsUnified(): Promise<{ tag: string; slug: string; count: number }[]> {
   const all = await getAllPostsUnified();
-  const map = new Map<string, { tag: string; count: number }>();
-  for (const p of all) {
-    for (const t of p.meta.tags || []) {
-      const slug = tagToSlug(t);
-      if (!slug) continue;
-      const canonical = resolveTagAlias(slug);
-      const cur = map.get(canonical);
-      if (cur) cur.count++;
-      else map.set(canonical, { tag: t, count: 1 });
-    }
-  }
-  return [...map.entries()]
-    .map(([slug, v]) => ({ ...v, slug }))
-    .sort((a, b) => b.count - a.count);
+  return getTagIndex(all).allTags;
 }

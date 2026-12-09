@@ -124,12 +124,18 @@ export interface SanityArticle {
   publishedAt: string;
   authorDetail?: { name: string; role?: string; bio?: string; avatar?: string } | null;
   categoryDetail?: { title: string; icon?: string; color?: string } | null;
+  isLegacyBoilerplate?: boolean;
 }
 
 const LIST_QUERY = `*[_type == "article" && defined(slug.current)] | order(publishedAt desc) [0...100] {
   _id,
   "slug": slug.current,
-  title, excerpt, content, category, tags, thumbnail, author, publishedAt, "authorDetail": authorRef->{name, role, bio, avatar}, "categoryDetail": categoryRef->{title, icon, color}
+  title, excerpt, category, tags, thumbnail, author, publishedAt,
+  "isLegacyBoilerplate": (
+    content match "Bài viết tóm lược bối cảnh, điểm chính và tác động thực tiễn" ||
+    content match "đang thu hút chú ý và cần được theo dõi qua nguồn thông tin đáng tin cậy"
+  ),
+  "authorDetail": authorRef->{name, role, bio, avatar}, "categoryDetail": categoryRef->{title, icon, color}
 }`;
 
 const BY_SLUG_QUERY = `*[_type == "article" && slug.current == $slug][0] {
@@ -144,11 +150,27 @@ const BY_CATEGORY_QUERY = `*[_type == "article" && category == $category] | orde
   title, excerpt, category, tags, thumbnail, author, publishedAt, "authorDetail": authorRef->{name, role, bio, avatar}, "categoryDetail": categoryRef->{title, icon, color}
 }`;
 
+const SANITY_FETCH_TIMEOUT_MS = 8000;
+
+async function fetchWithTimeout<T>(client: SanityClient, query: string, params: Record<string, unknown> = {}): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      client.fetch<T>(query, params),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Sanity fetch timeout')), SANITY_FETCH_TIMEOUT_MS);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 export async function fetchSanityPosts(): Promise<SanityArticle[] | null> {
   const c = getSanityClient(false);
   if (!c) return null;
   try {
-    return await c.fetch<SanityArticle[]>(LIST_QUERY);
+    return await fetchWithTimeout<SanityArticle[]>(c, LIST_QUERY);
   } catch (e) {
     console.error('[sanity] fetch posts failed, fallback MDX:', e);
     return null;
@@ -159,7 +181,7 @@ export async function fetchSanityPost(slug: string): Promise<SanityArticle | nul
   const c = getSanityClient(false);
   if (!c) return null;
   try {
-    return await c.fetch<SanityArticle | null>(BY_SLUG_QUERY, { slug });
+    return await fetchWithTimeout<SanityArticle | null>(c, BY_SLUG_QUERY, { slug });
   } catch {
     return null;
   }
@@ -169,7 +191,7 @@ export async function fetchSanityByCategory(category: string): Promise<SanityArt
   const c = getSanityClient(false);
   if (!c) return null;
   try {
-    return await c.fetch<SanityArticle[]>(BY_CATEGORY_QUERY, { category });
+    return await fetchWithTimeout<SanityArticle[]>(c, BY_CATEGORY_QUERY, { category });
   } catch {
     return null;
   }

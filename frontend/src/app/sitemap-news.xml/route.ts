@@ -8,14 +8,15 @@ export async function GET() {
   const posts = await getAllPostsUnified();
 
   // Filter posts from the last 48 hours
-  const now = new Date();
-  const fortyEightHoursAgo = new Date(now.getTime() - 48 * 60 * 60 * 1000);
+  const fortyEightHoursAgoMs = Date.now() - 48 * 60 * 60 * 1000;
 
   const recentPosts = posts.filter(post => {
-    const pubDate = new Date(post.meta.publishedAt);
+    const pubMs = Date.parse(post.meta.publishedAt) || 0;
+    if (pubMs < fortyEightHoursAgoMs) return false;
+    if (post.meta?.isLegacyBoilerplate) return false;
     const content = (post as any).content || '';
     const isLegacy = isLegacyBoilerplateContent(content) || isLegacyBoilerplateContent(post.meta?.excerpt) || isLegacyBoilerplateContent(post.meta?.title);
-    return pubDate >= fortyEightHoursAgo && !isLegacy;
+    return !isLegacy;
   });
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>

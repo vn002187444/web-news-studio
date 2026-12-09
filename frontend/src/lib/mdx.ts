@@ -30,16 +30,32 @@ interface IndexEntry {
 }
 
 const typedIndex = postsIndex as IndexEntry[];
-const indexBySlug = new Map<string, IndexEntry>();
-for (const entry of typedIndex) {
-  if (entry?.slug) {
-    indexBySlug.set(entry.slug, entry);
+let indexBySlugCache: Map<string, IndexEntry> | null = null;
+let sortedIndexPostsCache: MdxPost[] | null = null;
+
+function getIndexBySlug(): Map<string, IndexEntry> {
+  if (indexBySlugCache) return indexBySlugCache;
+  const map = new Map<string, IndexEntry>();
+  for (const entry of typedIndex) {
+    if (entry?.slug) {
+      map.set(entry.slug, entry);
+    }
   }
+  indexBySlugCache = map;
+  return map;
 }
 
-const sortedIndexPosts: MdxPost[] = [...typedIndex]
-  .sort((a, b) => new Date(b.meta.publishedAt).getTime() - new Date(a.meta.publishedAt).getTime())
-  .map((p) => ({ slug: p.slug, meta: p.meta, content: '' }));
+function getSortedIndexPosts(): MdxPost[] {
+  if (sortedIndexPostsCache) return sortedIndexPostsCache;
+  // Parse timestamps once per entry instead of allocating Date objects on every sort comparison
+  const withTime = typedIndex.map((p) => ({
+    post: { slug: p.slug, meta: p.meta, content: '' } as MdxPost,
+    time: Date.parse(p.meta.publishedAt) || 0,
+  }));
+  withTime.sort((a, b) => b.time - a.time);
+  sortedIndexPostsCache = withTime.map((x) => x.post);
+  return sortedIndexPostsCache;
+}
 
 let hasLocalPostsDirCache: boolean | null = null;
 function hasLocalPostsDir(): boolean {
@@ -81,7 +97,7 @@ export function getPostBySlug(slug: string): MdxPost | null {
       // Fall through to index lookup
     }
   }
-  const hit = indexBySlug.get(realSlug);
+  const hit = getIndexBySlug().get(realSlug);
   if (!hit) return null;
   return { slug: hit.slug, meta: hit.meta, content: '' };
 }
@@ -114,22 +130,22 @@ export async function getPostBySlugAsync(slug: string): Promise<MdxPost | null> 
     }
   }
 
-  const hit = indexBySlug.get(realSlug);
+  const hit = getIndexBySlug().get(realSlug);
   if (!hit) return null;
   return { slug: hit.slug, meta: hit.meta, content: '' };
 }
 
 export function getAllPosts(): MdxPost[] {
-  return sortedIndexPosts;
+  return getSortedIndexPosts();
 }
 
 // Lọc bài viết theo Chuyên Mục (Tech, Web3, Game...)
 export function getPostsByCategory(category: string) {
   const cat = category.toLowerCase();
-  return sortedIndexPosts.filter((post) => post.meta.category.toLowerCase() === cat);
+  return getSortedIndexPosts().filter((post) => post.meta.category.toLowerCase() === cat);
 }
 
 // Giả lập Thuật toán lấy Tin Xu Hướng (Trending / Hot News)
 export function getTrendingPosts(limit: number = 3) {
-  return sortedIndexPosts.slice(0, limit);
+  return getSortedIndexPosts().slice(0, limit);
 }
