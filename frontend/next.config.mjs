@@ -96,6 +96,18 @@ const nextConfig = {
         ],
       },
       {
+        source: '/sitemap.xml',
+        headers: [
+          { key: 'Cache-Control', value: 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400' }
+        ],
+      },
+      {
+        source: '/sitemap-news.xml',
+        headers: [
+          { key: 'Cache-Control', value: 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400' }
+        ],
+      },
+      {
         source: '/:path*.mp4',
         headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
       },

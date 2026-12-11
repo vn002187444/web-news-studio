@@ -2,6 +2,8 @@ import { MetadataRoute } from 'next';
 import { getAllPostsUnified, getAllTagsUnified } from '@/lib/posts';
 import { SITE_URL, isLegacyBoilerplateContent } from '@/lib/site';
 
+export const revalidate = 3600; // Cache 1 giờ trên Edge/ISR
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = SITE_URL;
   // Chỉ xuất bản các URL tiếng Việt (vi) vì nội dung bài viết và chuyên mục bằng tiếng Việt

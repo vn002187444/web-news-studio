@@ -10,6 +10,12 @@ export default function robots(): MetadataRoute.Robots {
         disallow: ['/api/', '/admin/', '/studio/'],
       },
       {
+        userAgent: 'ClaudeBot',
+        allow: ['/', '/api/og'],
+        disallow: ['/api/', '/admin/', '/studio/'],
+        crawlDelay: 5,
+      },
+      {
         // Chỉ chặn các bot càn quét quá khích (Reflectionbot spam hàng nghìn req/ngày, Bytespider)
         // Cho phép các bot AI tìm kiếm (GPTBot, ClaudeBot, PerplexityBot, OAI-SearchBot) crawl để tăng view & thứ hạng SEO
         userAgent: [
