@@ -49,6 +49,123 @@ export function toSlug(s: string): string {
 /** Route segments that are NOT article categories (legacy / duplicate paths). */
 export const NON_ARTICLE_SEGMENTS = new Set(['bai-viet', 'blog', 'tag']);
 
+export const VALID_ARTICLE_CATEGORIES = new Set([
+  'world',
+  'tech',
+  'blockchain',
+  'game',
+  'finance',
+  'lifestyle',
+  'sports',
+  'entertainment',
+  'education',
+  'science',
+]);
+
+export function sanitizeCategory(category: unknown, fallback = 'tech'): string {
+  const c = typeof category === 'string' ? category.toLowerCase().trim() : '';
+  return VALID_ARTICLE_CATEGORIES.has(c) ? c : fallback;
+}
+
+/**
+ * Defense-in-depth normalizer for AutoSEO / LLM markdown payloads and stored
+ * article content:
+ * - Decodes literal \uXXXX / \xNN and escaped \n sequences
+ * - Strips stray ```markdown / ``` wrapper fences while keeping real code blocks
+ * - Cleans duplicated heading markers (## ## ..., ### ### ...) and H2:/H3: prefixes
+ * - Strips leaked trailing Meta Description / Meta Title blocks
+ */
+export function normalizeArticleMarkdown(input: string | null | undefined): string {
+  if (!input) return '';
+  let s = decodeEscapedUnicode(String(input)).replace(/^\uFEFF/, '');
+  if (!s.includes('\n') && s.includes('\\n')) {
+    s = s
+      .replace(/\\r\\n/g, '\n')
+      .replace(/\\n/g, '\n')
+      .replace(/\\t/g, '\t')
+      .replace(/\\r/g, '\r')
+      .replace(/\\"/g, '"');
+    s = decodeEscapedUnicode(s);
+  }
+  s = s.replace(/\r\n?/g, '\n');
+  s = s.replace(/^---\n[\s\S]*?\n---\n*/m, '');
+  s = s.replace(/\bclassName\s*=/g, 'class=');
+
+  const rawLines = s.split('\n');
+  const out: string[] = [];
+  let inRealCodeBlock = false;
+  let inMarkdownWrapper = false;
+  let skipNextEmptyMetaBody = false;
+
+  for (let idx = 0; idx < rawLines.length; idx++) {
+    let line = rawLines[idx];
+    const trimmed = line.trim();
+
+    if (skipNextEmptyMetaBody) {
+      if (!trimmed) continue;
+      skipNextEmptyMetaBody = false;
+      // Only drop a single non-heading line immediately following an empty "Meta Description:" header
+      if (!trimmed.startsWith('#') && !trimmed.startsWith('-') && !trimmed.startsWith('*')) {
+        continue;
+      }
+    }
+
+    // Strip ```markdown / ```md / ```html wrapper fences and unmatched closing ``` fences
+    if (/^```(?:markdown|md|html)\s*$/i.test(trimmed)) {
+      inMarkdownWrapper = true;
+      continue;
+    }
+    if (/^```\s*$/.test(trimmed)) {
+      if (inRealCodeBlock) {
+        inRealCodeBlock = false;
+        out.push(line);
+      } else if (inMarkdownWrapper) {
+        inMarkdownWrapper = false;
+      }
+      // Stray unmatched ``` fence -> drop it
+      continue;
+    }
+    if (/^```[a-z0-9_-]+/i.test(trimmed)) {
+      inRealCodeBlock = true;
+      out.push(line);
+      continue;
+    }
+
+    if (!inRealCodeBlock) {
+      // Strip leaked LLM Meta Description / Meta Title / SEO Title lines
+      const metaMatch = trimmed.match(/^(?:\*\*|__)?(?:Meta\s*Description|Meta\s*Title|SEO\s*Title)(?:\*\*|__)?\s*:(?:\*\*|__)?\s*(.*)$/i);
+      if (metaMatch) {
+        if (!metaMatch[1] || !metaMatch[1].trim()) {
+          skipNextEmptyMetaBody = true;
+        }
+        // Drop a trailing horizontal rule immediately preceding the leaked meta line
+        while (out.length > 0 && (out[out.length - 1].trim() === '' || out[out.length - 1].trim() === '---')) {
+          if (out[out.length - 1].trim() === '---') {
+            out.pop();
+            break;
+          }
+          out.pop();
+        }
+        continue;
+      }
+
+      // Normalize heading prefixes: "## ## Heading", "### ### 1. ...", "## H2: Heading"
+      const headingMatch = trimmed.match(/^(#{1,6})\s+(.+)$/);
+      if (headingMatch) {
+        const hashes = headingMatch[1];
+        let text = headingMatch[2].trim();
+        text = text.replace(/^(?:#{1,6}\s+)+/, '').replace(/^H[1-6]\s*:\s*/i, '').trim();
+        if (!text) continue;
+        line = `${hashes} ${text}`;
+      }
+    }
+
+    out.push(line);
+  }
+
+  return out.join('\n').trim();
+}
+
 /**
  * Legacy AutoSEO boilerplate produced during early news-ingest.
  * Keep pages live, but noindex/exclude from sitemaps until regenerated.

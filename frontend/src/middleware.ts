@@ -1,6 +1,7 @@
 import createMiddleware from 'next-intl/middleware';
 import { routing } from './i18n/routing';
 import { NextRequest, NextResponse } from 'next/server';
+import { resolveLegacyArticlePath } from './lib/legacy-redirect';
 
 const handleI18nRouting = createMiddleware(routing);
 
@@ -8,7 +9,7 @@ const handleI18nRouting = createMiddleware(routing);
 // Tuyệt đối CHO PHÉP các AI bot chính thống giúp tăng view, trích dẫn nguồn và index SEO (GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot, Googlebot...)
 const AGGRESSIVE_ABUSIVE_BOT_REGEX = /Reflectionbot|Bytespider/i;
 
-export default function middleware(request: NextRequest) {
+export default async function middleware(request: NextRequest) {
   const ua = request.headers.get('user-agent') || '';
 
   // 1. Chặn đứng bot càn quét quá khích ngốn hàng nghìn request/ngày (như Reflectionbot - 4,963 reqs/ngày)
@@ -60,6 +61,18 @@ export default function middleware(request: NextRequest) {
     const rest = doubleLocaleMatch[3] || '';
     const redirectUrl = new URL(`/${primaryLocale}${rest}${search}`, request.url);
     return NextResponse.redirect(redirectUrl, 301);
+  }
+
+  // 2b. Chuyển hướng trực tiếp 1-hop 301 từ đường dẫn cũ (/bai-viet/:slug, /blog/:slug, /vi/bai-viet/:slug)
+  // về URL chuẩn /vi/<category>/<slug> với timeout ngắn + fallback cục bộ, tránh redirect 2 bước hoặc 308.
+  const legacyTarget = await resolveLegacyArticlePath(pathname, search);
+  if (legacyTarget) {
+    const redirectRes = NextResponse.redirect(new URL(legacyTarget, request.url), 301);
+    redirectRes.headers.set(
+      'Cache-Control',
+      'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800'
+    );
+    return redirectRes;
   }
 
   // 3. Xử lý i18n chuẩn qua next-intl

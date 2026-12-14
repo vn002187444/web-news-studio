@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'node:crypto';
 import { getSanityClient, markdownToBlocks, injectChartEmbedIfEligible } from '@/lib/sanity';
+import { cleanText, decodeEscapedUnicode, normalizeArticleMarkdown, sanitizeCategory } from '@/lib/site';
 
 export const dynamic = 'force-dynamic';
 
@@ -60,11 +61,29 @@ function normalizeCategory(raw: unknown): string {
         ? item
         : (item && typeof item === 'object' ? String((item as any).slug || (item as any).name || '') : '');
       const mapped = CATEGORY_MAP[slug.toLowerCase().trim()];
-      if (mapped) return mapped;
+      if (mapped) return sanitizeCategory(mapped);
     }
   }
-  if (typeof raw === 'string') return CATEGORY_MAP[raw.toLowerCase().trim()] || 'tech';
+  if (typeof raw === 'string') return sanitizeCategory(CATEGORY_MAP[raw.toLowerCase().trim()] || raw);
   return 'tech';
+}
+
+function normalizeSchemaJsonLd(raw: unknown): string | undefined {
+  if (!raw) return undefined;
+  let parsed: any = raw;
+  if (typeof raw === 'string') {
+    const cleaned = decodeEscapedUnicode(raw).trim();
+    if (!cleaned || cleaned === '{}' || cleaned === '[]') return undefined;
+    try {
+      parsed = JSON.parse(cleaned);
+    } catch {
+      return undefined;
+    }
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined;
+  if (Object.keys(parsed).length === 0) return undefined;
+  if (!parsed['@type'] && !parsed.headline && !parsed.name) return undefined;
+  return JSON.stringify(parsed);
 }
 
 function normalizeTags(raw: unknown): string[] {
@@ -112,13 +131,16 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ acti
       { limit }
     );
     const base = (process.env.NEXT_PUBLIC_SITE_URL || 'https://news.minds.io.vn').replace(/\/$/, '');
-    const items = (rows || []).map((r: any) => ({
-      id: r.id || r.slug,
-      slug: r.slug,
-      title: r.title,
-      category: r.category || 'tech',
-      canonicalUrl: `${base}/vi/${r.category || 'tech'}/${r.slug}`,
-    }));
+    const items = (rows || []).map((r: any) => {
+      const cat = sanitizeCategory(r.category);
+      return {
+        id: r.id || r.slug,
+        slug: r.slug,
+        title: cleanText(r.title),
+        category: cat,
+        canonicalUrl: `${base}/vi/${cat}/${r.slug}`,
+      };
+    });
     return NextResponse.json({ items });
   }
 
@@ -145,24 +167,25 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ act
     return NextResponse.json({ success: false, error: 'Invalid JSON payload' }, { status: 400 });
   }
 
-  const decodeEscapedUnicode = (s: string) => String(s || '')
-    .replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
-    .replace(/\\x([0-9a-fA-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
-  const clean = (s: unknown) => decodeEscapedUnicode(String(s || ''))
-    .replace(/^```(?:markdown|md|html)?\s*/i, '')
-    .replace(/\s*```$/i, '')
-    .replace(/^---[\s\S]*?---\s*/m, '')
-    .replace(/\s+/g, ' ')
-    .trim();
+  const clean = (s: unknown) => cleanText(
+    decodeEscapedUnicode(String(s || ''))
+      .replace(/^```(?:markdown|md|html)?\s*/i, '')
+      .replace(/\s*```$/i, '')
+      .replace(/^---[\s\S]*?---\s*/m, '')
+  );
 
-  const title = clean(payload.title);
+  const title = clean(payload.title || payload.metaTitle);
   const slug = String(payload.slug || '').trim();
-  const contentMarkdown = decodeEscapedUnicode(String(payload.contentMarkdown || payload.content || ''))
-    .replace(/^\uFEFF/, '')
-    .replace(/^```(?:markdown|md)?\s*\n?/i, '')
-    .replace(/\n?```\s*$/i, '')
-    .replace(/^---\n[\s\S]*?\n---\n*/m, '')
-    .trim();
+  const rawMarkdown = String(payload.contentMarkdown || payload.contentHtml || payload.content || '');
+  let contentMarkdown = normalizeArticleMarkdown(rawMarkdown);
+  // Remove redundant leading `# <Title>` line if it repeats the article title
+  contentMarkdown = contentMarkdown.replace(/^#\s+([^\n]+)\n+/, (full, h1) => {
+    const h1Clean = cleanText(h1).toLowerCase();
+    const titleLower = title.toLowerCase();
+    return h1Clean === titleLower || titleLower.startsWith(h1Clean) || h1Clean.startsWith(titleLower)
+      ? ''
+      : full;
+  }).trim();
   const excerpt = clean(payload.excerpt || payload.seo?.metaDescription || payload.metaDescription || '').slice(0, 500);
   if (!title || !slug || !contentMarkdown) {
     return NextResponse.json({ success: false, error: 'Missing required fields: title, slug, contentMarkdown' }, { status: 400 });
@@ -211,6 +234,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ act
     ? parsedDate.toISOString()
     : new Date().toISOString();
   const body = injectChartEmbedIfEligible(markdownToBlocks(contentMarkdown), category, title);
+  const schemaJsonLd = normalizeSchemaJsonLd(payload.schemaJsonLd);
 
   const doc: any = {
     _type: 'article',
@@ -226,6 +250,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ act
     author,
     publishedAt,
     views: 0,
+    ...(schemaJsonLd ? { schemaJsonLd } : {}),
     authorRef: { _type: 'reference', _ref: `author-${category}` },
     categoryRef: { _type: 'reference', _ref: `category-${category}` },
   };
@@ -237,6 +262,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ act
       articleId = existing;
       await sanity.patch(existing).set({
         title, excerpt, content: contentMarkdown, body, category, tags, thumbnail, author, publishedAt,
+        ...(schemaJsonLd ? { schemaJsonLd } : {}),
         authorRef: doc.authorRef, categoryRef: doc.categoryRef,
       }).commit({ autoGenerateArrayKeys: true });
     } else {

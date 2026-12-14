@@ -1,4 +1,5 @@
 import { createClient, type SanityClient } from '@sanity/client';
+import { decodeEscapedUnicode, normalizeArticleMarkdown } from './site';
 
 function readEnv(name: string): string {
   // Next.js inlines process.env.NEXT_PUBLIC_* only on static literal access.
@@ -124,6 +125,7 @@ export interface SanityArticle {
   publishedAt: string;
   authorDetail?: { name: string; role?: string; bio?: string; avatar?: string } | null;
   categoryDetail?: { title: string; icon?: string; color?: string } | null;
+  schemaJsonLd?: string | Record<string, any> | null;
   isLegacyBoilerplate?: boolean;
 }
 
@@ -141,7 +143,7 @@ const LIST_QUERY = `*[_type == "article" && defined(slug.current)] | order(publi
 const BY_SLUG_QUERY = `*[_type == "article" && slug.current == $slug][0] {
   _id,
   "slug": slug.current,
-  title, excerpt, content, body, category, tags, thumbnail, author, publishedAt, "authorDetail": authorRef->{name, role, bio, avatar}, "categoryDetail": categoryRef->{title, icon, color}
+  title, excerpt, content, body, category, tags, thumbnail, author, publishedAt, schemaJsonLd, "authorDetail": authorRef->{name, role, bio, avatar}, "categoryDetail": categoryRef->{title, icon, color}
 }`;
 
 const BY_CATEGORY_QUERY = `*[_type == "article" && category == $category] | order(publishedAt desc) [0...50] {
@@ -241,8 +243,8 @@ export function markdownToBlocks(md: string): Array<PortableTextBlock | Portable
     return { children, markDefs };
   };
 
-  // Trích xuất sẵn các block HTML cũ (<details> FAQ & Nguồn tin gốc / Lưu ý biên tập) để thay bằng placeholder sạch
-  let normalized = (md || '').replace(/\bclassName\s*=/g, 'class=');
+  // Chuẩn hóa markdown đầu vào (decode \uXXXX, bỏ fence ```markdown, Meta Description, heading thừa)
+  let normalized = normalizeArticleMarkdown(md);
   const extractedFaqs: Array<{ question: string; answer: string }> = [];
   normalized = normalized.replace(/<details[\s\S]*?<\/details>/gi, (block) => {
     const sumMatch = block.match(/<summary[^>]*>([\s\S]*?)<\/summary>/i);
@@ -319,9 +321,14 @@ export function markdownToBlocks(md: string): Array<PortableTextBlock | Portable
       continue;
     }
 
-    if (line.startsWith('## ')) {
-      const headingText = stripHtmlTags(line.slice(3));
-      const isTakeaways = /những điểm chính|key takeaways/i.test(headingText);
+    if (/^#{1,2}\s+/.test(line) && !line.startsWith('### ')) {
+      const rawHeading = line.replace(/^#{1,2}\s+/, '');
+      const headingText = stripHtmlTags(rawHeading)
+        .replace(/^(?:#{1,6}\s+)+/, '')
+        .replace(/^H[1-6]\s*:\s*/i, '')
+        .trim();
+      if (!headingText) continue;
+      const isTakeaways = /^(?:những\s+)?điểm chính|key\s*takeaways/i.test(headingText);
       inFaqSection = /câu hỏi thường gặp|faq/i.test(headingText);
 
       if (isTakeaways) {
@@ -329,8 +336,8 @@ export function markdownToBlocks(md: string): Array<PortableTextBlock | Portable
         while (i < lines.length) {
           const next = lines[i].trim();
           if (!next) { i++; continue; }
-          if (/^[-*]\s+/.test(next)) {
-            items.push(stripHtmlTags(next.replace(/^[-*]\s+/, '').replace(/\*\*/g, '')));
+          if (/^(?:[-*]|\d+\.)\s+/.test(next)) {
+            items.push(stripHtmlTags(next.replace(/^(?:[-*]|\d+\.)\s+/, '').replace(/\*\*/g, '')));
             i++;
           } else {
             break;
@@ -347,17 +354,21 @@ export function markdownToBlocks(md: string): Array<PortableTextBlock | Portable
       continue;
     }
 
-    if (line.startsWith('### ')) {
-      const h3Text = stripHtmlTags(line.slice(4));
+    if (/^#{3,6}\s+/.test(line)) {
+      const h3Text = stripHtmlTags(line.replace(/^#{3,6}\s+/, ''))
+        .replace(/^(?:#{1,6}\s+)+/, '')
+        .replace(/^H[1-6]\s*:\s*/i, '')
+        .trim();
+      if (!h3Text) continue;
       // Nếu đang trong mục FAQ và gặp "### Q: ..." hoặc "### Câu hỏi?" -> ghép với câu trả lời bên dưới
       if (inFaqSection) {
-        const qClean = h3Text.replace(/^(?:Q|Hỏi)\s*\d*\s*[:.\-]?\s*/i, '').trim();
+        const qClean = h3Text.replace(/^(?:Q|Hỏi)\s*\d*\s*[:.\-]\s*/i, '').trim();
         const ansParts: string[] = [];
         while (i < lines.length) {
           const next = lines[i].trim();
           if (!next) { i++; if (ansParts.length > 0) break; continue; }
           if (next.startsWith('#') || /^__FAQ_TOKEN_/.test(next)) break;
-          ansParts.push(stripHtmlTags(next.replace(/^(?:A|Đáp|Trả lời)\s*[:.\-]?\s*/i, '').replace(/\*\*/g, '')));
+          ansParts.push(stripHtmlTags(next.replace(/^(?:A|Đáp|Trả lời)\s*[:.\-]\s*/i, '').replace(/\*\*/g, '')));
           i++;
         }
         if (qClean && ansParts.length > 0) {
@@ -392,7 +403,7 @@ export function markdownToBlocks(md: string): Array<PortableTextBlock | Portable
         const next = lines[i].trim();
         if (!next) { i++; if (ansParts.length > 0) break; continue; }
         if (next.startsWith('#') || /^(?:\*\*)?(?:Q|Hỏi)\s*\d*\s*[:.\-]/i.test(next) || /^__FAQ_TOKEN_/.test(next)) break;
-        ansParts.push(stripHtmlTags(next).replace(/\*\*/g, '').replace(/^(?:A|Đáp|Trả lời)\s*[:.\-]?\s*/i, '').trim());
+        ansParts.push(stripHtmlTags(next).replace(/\*\*/g, '').replace(/^(?:A|Đáp|Trả lời)\s*[:.\-]\s*/i, '').trim());
         i++;
       }
       if (qClean && ansParts.length > 0) {
@@ -481,6 +492,166 @@ export function injectChartEmbedIfEligible(
     caption: resolved.caption,
   });
   return next;
+}
+
+function decodeDeepStrings<T>(value: T): T {
+  if (typeof value === 'string') return decodeEscapedUnicode(value) as T;
+  if (Array.isArray(value)) return value.map(decodeDeepStrings) as T;
+  if (value && typeof value === 'object') {
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(value)) out[k] = decodeDeepStrings(v);
+    return out as T;
+  }
+  return value;
+}
+
+function stripFenceTokens(text: string): string {
+  return text
+    .replace(/^\s*```(?:markdown|md|html)?\s*$/gim, '')
+    .replace(/\s*```(?:markdown|md|html)?\s*$/i, '')
+    .replace(/^```(?:markdown|md|html)?\s*/i, '');
+}
+
+/**
+ * Defense-in-depth sanitizer for Portable Text arrays already stored in Sanity.
+ * Repairs unparsed single-block markdown dumps, literal \uXXXX escapes,
+ * unrendered `# ` / `## ` / `H2:` headings, stray ``` fences, and leaked Meta Description lines.
+ */
+export function normalizePortableBody(
+  body: Array<PortableTextBlock | PortableTextCustomBlock> | undefined | null,
+  fallbackMarkdown?: string
+): Array<PortableTextBlock | PortableTextCustomBlock> {
+  if (!Array.isArray(body) || body.length === 0) {
+    return fallbackMarkdown ? markdownToBlocks(fallbackMarkdown) : [];
+  }
+
+  const decoded = decodeDeepStrings(body);
+
+  // Detect raw markdown dumped verbatim inside 1-2 normal blocks
+  if (decoded.length <= 2) {
+    const rawCombined = decoded
+      .map((b: any) => (b?._type === 'block' && Array.isArray(b.children) ? b.children.map((c: any) => c?.text || '').join('') : ''))
+      .join('\n\n');
+    if (/(?:^|\n|\\n)#{1,3}\s+/.test(rawCombined) || /^```(?:markdown|md)/im.test(rawCombined)) {
+      const source = fallbackMarkdown && fallbackMarkdown.length > rawCombined.length ? fallbackMarkdown : rawCombined;
+      return markdownToBlocks(source);
+    }
+  }
+
+  const out: Array<PortableTextBlock | PortableTextCustomBlock> = [];
+  let skipNextMetaParagraph = false;
+
+  for (let idx = 0; idx < decoded.length; idx++) {
+    const b: any = decoded[idx];
+    if (!b || typeof b !== 'object') continue;
+
+    if (b._type === 'faqItem') {
+      skipNextMetaParagraph = false;
+      out.push({
+        ...b,
+        question: String(b.question || '')
+          .replace(/^(?:#{1,6}\s+)+/, '')
+          .replace(/^(?:Q|Hỏi)\s*\d*\s*[:.\-]\s*/i, '')
+          .trim(),
+        answer: stripFenceTokens(String(b.answer || '')).trim(),
+      });
+      continue;
+    }
+
+    if (b._type !== 'block' || !Array.isArray(b.children)) {
+      skipNextMetaParagraph = false;
+      out.push(b);
+      continue;
+    }
+
+    const cleanedChildren = b.children.map((c: any) => ({
+      ...c,
+      text: typeof c?.text === 'string' ? stripFenceTokens(c.text) : c?.text,
+    }));
+    const fullText = cleanedChildren.map((c: any) => c?.text || '').join('');
+    const trimmed = fullText.trim();
+
+    if (!trimmed || trimmed === '---') {
+      continue;
+    }
+
+    const metaMatch = trimmed.match(/^(?:\*\*|__)?(?:Meta\s*Description|Meta\s*Title|SEO\s*Title)(?:\*\*|__)?\s*:(?:\*\*|__)?\s*(.*)$/i);
+    if (metaMatch) {
+      skipNextMetaParagraph = !metaMatch[1] || !metaMatch[1].trim();
+      // Remove preceding divider if any
+      const prev: any = out[out.length - 1];
+      if (prev?._type === 'block' && (prev.children || []).map((c: any) => c?.text || '').join('').trim() === '---') {
+        out.pop();
+      }
+      continue;
+    }
+
+    if (skipNextMetaParagraph) {
+      skipNextMetaParagraph = false;
+      if (b.style === 'normal' && !b.listItem && !trimmed.startsWith('#')) {
+        continue;
+      }
+    }
+
+    let style = b.style || 'normal';
+    let finalChildren = cleanedChildren;
+
+    if (style === 'normal' && !b.listItem && /^#{1,6}\s+/.test(trimmed)) {
+      const m = trimmed.match(/^(#{1,6})\s+(.+)$/);
+      if (m) {
+        style = m[1].length >= 3 ? 'h3' : 'h2';
+        const headingClean = m[2].replace(/^(?:#{1,6}\s+)+/, '').replace(/^H[1-6]\s*:\s*/i, '').trim();
+        if (!headingClean) continue;
+        finalChildren = [{ _type: 'span', _key: cleanedChildren[0]?._key || 'h', text: headingClean }];
+      }
+    } else if (style === 'h2' || style === 'h3') {
+      let strippedOnce = false;
+      finalChildren = cleanedChildren.map((c: any) => {
+        if (strippedOnce || typeof c?.text !== 'string' || !c.text.trim()) return c;
+        strippedOnce = true;
+        return {
+          ...c,
+          text: c.text.replace(/^\s*(?:#{1,6}\s+)+/, '').replace(/^\s*H[1-6]\s*:\s*/i, '').trimStart(),
+        };
+      });
+    }
+
+    const finalHeadingText = finalChildren.map((c: any) => c?.text || '').join('').trim();
+    if (!finalHeadingText) continue;
+
+    // Convert `h2: Điểm chính` + consecutive bullet blocks into a `keyTakeaways` block
+    if (style === 'h2' && /^(?:những\s+)?điểm chính|key\s*takeaways/i.test(finalHeadingText)) {
+      const items: string[] = [];
+      let look = idx + 1;
+      while (look < decoded.length) {
+        const nextBlk: any = decoded[look];
+        if (nextBlk?._type === 'block' && nextBlk?.listItem === 'bullet' && Array.isArray(nextBlk.children)) {
+          const itemTxt = stripFenceTokens(nextBlk.children.map((c: any) => c?.text || '').join('')).trim();
+          if (itemTxt) items.push(itemTxt);
+          look++;
+        } else {
+          break;
+        }
+      }
+      if (items.length > 0) {
+        out.push({
+          _type: 'keyTakeaways',
+          _key: b._key || `kt-${idx}`,
+          items,
+        });
+        idx = look - 1;
+        continue;
+      }
+    }
+
+    out.push({
+      ...b,
+      style,
+      children: finalChildren,
+    });
+  }
+
+  return out;
 }
 
 /** Ghi bài AI lên Sanity — dùng trong scripts/autoblog.ts (cần SANITY_API_TOKEN). */

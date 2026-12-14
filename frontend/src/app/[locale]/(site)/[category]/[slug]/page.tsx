@@ -2,7 +2,7 @@ import { getPostUnified, getAllPostsUnified, UnifiedPost } from '@/lib/posts';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { Metadata } from 'next';
 import SingleArticleClient from './SingleArticleClient';
-import { SITE_URL, absoluteUrl, smartTruncate, cleanText, NON_ARTICLE_SEGMENTS, isLegacyBoilerplateContent } from '@/lib/site';
+import { SITE_URL, absoluteUrl, smartTruncate, cleanText, NON_ARTICLE_SEGMENTS, isLegacyBoilerplateContent, sanitizeCategory, escapeJsonLd, decodeEscapedUnicode } from '@/lib/site';
 import { optimizeThumbnail } from '@/lib/image';
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string; slug: string; category: string }> }): Promise<Metadata> {
@@ -12,7 +12,8 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   if (!post) return {};
 
   // Resolve the canonical category (legacy /bai-viet/, /blog/ segments are not categories).
-  const canonicalCategory = NON_ARTICLE_SEGMENTS.has(category) ? post.meta.category : category;
+  const safePostCategory = sanitizeCategory(post.meta.category);
+  const canonicalCategory = NON_ARTICLE_SEGMENTS.has(category) ? safePostCategory : category;
   const url = `/${locale}/${canonicalCategory}/${slug}`;
   const ogImageUrl = post.meta.thumbnail ? absoluteUrl(post.meta.thumbnail) : absoluteUrl('/icon-512x512.png');
   const title = cleanText(post.meta.title);
@@ -74,7 +75,6 @@ export async function generateStaticParams() {
 export default async function SingleArticlePage({ params }: { params: Promise<{ locale: string; slug: string; category: string }> }) {
   const { locale, slug, category } = await params;
   const post = await getPostUnified(slug);
-  const allPosts = await getAllPostsUnified(); // Sanity-first, MDX fallback
 
   if (!post) {
     notFound();
@@ -82,11 +82,14 @@ export default async function SingleArticlePage({ params }: { params: Promise<{ 
 
   // One canonical URL per article: /<locale>/<category>/<slug>.
   // Legacy duplicate paths (/bai-viet/<slug>, /blog/<slug>) and a mismatched
-  // category must 301 to the canonical URL instead of rendering a duplicate.
-  const canonicalCategory = NON_ARTICLE_SEGMENTS.has(category) ? post.meta.category : category;
-  if (category !== canonicalCategory || post.meta.category !== canonicalCategory) {
-    permanentRedirect(`/${locale}/${post.meta.category}/${slug}`);
+  // category must redirect to the canonical URL instead of rendering a duplicate.
+  const safePostCategory = sanitizeCategory(post.meta.category);
+  const canonicalCategory = NON_ARTICLE_SEGMENTS.has(category) ? safePostCategory : category;
+  if (category !== canonicalCategory || safePostCategory !== canonicalCategory) {
+    permanentRedirect(`/${locale}/${safePostCategory}/${slug}`);
   }
+
+  const allPosts = await getAllPostsUnified(); // Sanity-first, MDX fallback (only fetched after redirect/404 checks)
 
   // Gợi ý "Dành cho bạn" chỉ cần 12 bài gọn nhẹ (slug + meta tối thiểu).
   const relatedPosts = allPosts
@@ -110,7 +113,7 @@ export default async function SingleArticlePage({ params }: { params: Promise<{ 
     1600,
     65
   );
-  const jsonLd = {
+  const defaultJsonLd = {
     '@context': 'https://schema.org',
     '@type': 'NewsArticle',
     headline: postTitle,
@@ -130,6 +133,30 @@ export default async function SingleArticlePage({ params }: { params: Promise<{ 
       logo: { '@type': 'ImageObject', url: `${SITE_URL}/icon-512x512.png` },
     },
   };
+
+  let jsonLd: Record<string, any> = defaultJsonLd;
+  if (post.schemaJsonLd) {
+    try {
+      const parsed = typeof post.schemaJsonLd === 'string'
+        ? JSON.parse(decodeEscapedUnicode(post.schemaJsonLd))
+        : post.schemaJsonLd;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && Object.keys(parsed).length > 0 && (parsed['@type'] || parsed.headline)) {
+        jsonLd = {
+          ...defaultJsonLd,
+          ...parsed,
+          '@context': parsed['@context'] || 'https://schema.org',
+          '@type': parsed['@type'] || 'NewsArticle',
+          headline: cleanText(parsed.headline || postTitle),
+          description: cleanText(parsed.description || postExcerpt),
+          image: parsed.image && (!Array.isArray(parsed.image) || parsed.image.length > 0) ? parsed.image : defaultJsonLd.image,
+          mainEntityOfPage: parsed.mainEntityOfPage || defaultJsonLd.mainEntityOfPage,
+          publisher: parsed.publisher || defaultJsonLd.publisher,
+        };
+      }
+    } catch {
+      jsonLd = defaultJsonLd;
+    }
+  }
 
   const breadcrumbLd = {
     '@context': 'https://schema.org',
@@ -179,16 +206,16 @@ export default async function SingleArticlePage({ params }: { params: Promise<{ 
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
+        dangerouslySetInnerHTML={{ __html: escapeJsonLd(JSON.stringify(jsonLd)) }}
       />
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd).replace(/</g, '\\u003c') }}
+        dangerouslySetInnerHTML={{ __html: escapeJsonLd(JSON.stringify(breadcrumbLd)) }}
       />
       {faqLd && (
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(faqLd).replace(/</g, '\\u003c') }}
+          dangerouslySetInnerHTML={{ __html: escapeJsonLd(JSON.stringify(faqLd)) }}
         />
       )}
       <SingleArticleClient

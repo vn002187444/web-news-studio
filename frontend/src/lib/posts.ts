@@ -1,6 +1,6 @@
 import { getAllPosts as getMdxPosts, getPostBySlugAsync as getMdxPostAsync, type PostMeta } from './mdx';
-import { fetchSanityPosts, fetchSanityPost, fetchSanityByCategory, type SanityArticle } from './sanity';
-import { toSlug, decodeEscapedUnicode, cleanText } from './site';
+import { fetchSanityPosts, fetchSanityPost, fetchSanityByCategory, normalizePortableBody, type SanityArticle } from './sanity';
+import { toSlug, decodeEscapedUnicode, cleanText, normalizeArticleMarkdown, sanitizeCategory } from './site';
 import { cache } from 'react';
 
 export interface UnifiedPost {
@@ -16,6 +16,7 @@ export interface UnifiedPost {
   };
   content: string;
   body?: any[]; // Portable Text (Sanity mới) — ưu tiên render
+  schemaJsonLd?: string | Record<string, any> | null;
   source: 'sanity' | 'mdx';
 }
 
@@ -36,12 +37,16 @@ function decodeDeep(value: any): any {
 }
 
 function fromSanity(a: SanityArticle): UnifiedPost {
+  const normalizedContent = a.content ? normalizeArticleMarkdown(a.content) : '';
+  const normalizedBody = Array.isArray(a.body) && a.body.length > 0
+    ? normalizePortableBody(a.body, normalizedContent)
+    : a.body;
   return {
     slug: a.slug,
     meta: {
       title: cleanText(a.title),
       excerpt: cleanText(a.excerpt),
-      category: a.category,
+      category: sanitizeCategory(a.category) as SanityArticle['category'],
       publishedAt: a.publishedAt,
       thumbnail: a.thumbnail,
       tags: (a.tags || []).map((tag) => decodeEscapedUnicode(tag)),
@@ -54,8 +59,9 @@ function fromSanity(a: SanityArticle): UnifiedPost {
       slug: a.slug,
       isLegacyBoilerplate: Boolean(a.isLegacyBoilerplate),
     },
-    content: a.content ? decodeEscapedUnicode(a.content) : '',
-    body: a.body ? decodeDeep(a.body) : a.body,
+    content: normalizedContent,
+    body: normalizedBody,
+    schemaJsonLd: a.schemaJsonLd ? decodeDeep(a.schemaJsonLd) : undefined,
     source: 'sanity',
   };
 }

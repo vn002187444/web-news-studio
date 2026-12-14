@@ -106,6 +106,12 @@ export const articleType = defineType({
       type: 'number',
       initialValue: 0,
     }),
+    defineField({
+      name: 'schemaJsonLd',
+      title: 'Structured Data (JSON-LD)',
+      type: 'text',
+      rows: 4,
+    }),
   ],
   preview: {
     select: {

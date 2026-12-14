@@ -224,7 +224,7 @@ function markdownToBlocks(md) {
           const next = lines[i].trim();
           if (!next) { i++; if (ansParts.length > 0) break; continue; }
           if (next.startsWith('#') || /^__FAQ_TOKEN_/.test(next)) break;
-          ansParts.push(stripHtmlTags(next.replace(/^(?:A|Đáp|Trả lời)\s*\d*\s*[:.\-]?\s*/i, '').replace(/\*\*/g, '')));
+          ansParts.push(stripHtmlTags(next.replace(/^(?:A|Đáp|Trả lời)\s*\d*\s*[:.\-]\s*/i, '').replace(/\*\*/g, '')));
           i++;
         }
         if (qClean && ansParts.length > 0) {
@@ -256,7 +256,7 @@ function markdownToBlocks(md) {
         const next = lines[i].trim();
         if (!next) { i++; if (ansParts.length > 0) break; continue; }
         if (next.startsWith('#') || /^(?:\*\*)?(?:Q|Hỏi)\s*\d*\s*[:.\-]/i.test(next) || /^__FAQ_TOKEN_/.test(next)) break;
-        ansParts.push(stripHtmlTags(next).replace(/\*\*/g, '').replace(/^(?:A|Đáp|Trả lời)\s*[:.\-]?\s*/i, '').trim());
+        ansParts.push(stripHtmlTags(next).replace(/\*\*/g, '').replace(/^(?:A|Đáp|Trả lời)\s*[:.\-]\s*/i, '').trim());
         i++;
       }
       if (qClean && ansParts.length > 0) {
