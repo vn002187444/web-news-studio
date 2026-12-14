@@ -31,11 +31,11 @@ export default function MobileBottomNav() {
         paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 8px)',
       }}
     >
-      <ul className="flex items-center justify-around h-14 px-2 max-w-md mx-auto">
+      <ul className="flex items-center justify-around h-14 px-1 sm:px-2 max-w-md mx-auto">
         {navItems.map((item) => {
           const isActive = item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
           return (
-            <li key={item.href} className="flex-1">
+            <li key={item.href} className="flex-1 min-w-0">
               <Link 
                 href={item.href}
                 className={`flex flex-col items-center justify-center w-full h-full py-1 transition-all duration-200 relative group ${
@@ -45,7 +45,7 @@ export default function MobileBottomNav() {
                 <span className={`text-lg leading-none transition-transform duration-200 ${isActive ? 'scale-110' : 'group-hover:scale-105'}`}>
                   {item.icon}
                 </span>
-                <span className="text-[10px] font-mono tracking-wider mt-1 truncate max-w-[64px] text-center">
+                <span className="text-[10px] font-mono tracking-tight mt-1 whitespace-nowrap text-center">
                   {item.name}
                 </span>
                 {isActive && (
@@ -57,14 +57,14 @@ export default function MobileBottomNav() {
         })}
 
         {/* Nút Tìm kiếm nhanh ngay trên ngón tay cái */}
-        <li className="flex-1">
+        <li className="flex-1 min-w-0">
           <button
             onClick={triggerSearch}
             className="flex flex-col items-center justify-center w-full h-full py-1 text-gray-400 hover:text-white transition-all duration-200 active:scale-95"
             aria-label="Mở tìm kiếm"
           >
             <span className="text-base leading-none">🔍</span>
-            <span className="text-[10px] font-mono tracking-wider mt-1">Tìm kiếm</span>
+            <span className="text-[10px] font-mono tracking-tight mt-1 whitespace-nowrap text-center">Tìm kiếm</span>
           </button>
         </li>
       </ul>

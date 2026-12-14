@@ -1,6 +1,6 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { absoluteUrl, SITE_URL, escapeJsonLd, toSlug, smartTruncate } from './site';
+import { absoluteUrl, SITE_URL, escapeJsonLd, toSlug, smartTruncate, getCategoryLabel } from './site';
 
 test('absoluteUrl utility', async (t) => {
   await t.test('prepends SITE_URL to paths starting with /', () => {
@@ -23,6 +23,22 @@ test('absoluteUrl utility', async (t) => {
     const result = absoluteUrl(path);
     assert.strictEqual(result, expected);
   });
+
+  await t.test('does not prefix already-absolute http/https URLs', () => {
+    const httpsUrl = 'https://images.unsplash.com/photo-1558494949-ef010cbdcc31?auto=format&fit=crop&w=1400&q=80';
+    const httpUrl = 'http://cdn.example.com/cover.jpg';
+    assert.strictEqual(absoluteUrl(httpsUrl), httpsUrl);
+    assert.strictEqual(absoluteUrl(`  ${httpsUrl}  `), httpsUrl);
+    assert.strictEqual(absoluteUrl(httpUrl), httpUrl);
+    assert.strictEqual(absoluteUrl('//cdn.example.com/img.png'), 'https://cdn.example.com/img.png');
+  });
+});
+
+test('getCategoryLabel utility', () => {
+  assert.strictEqual(getCategoryLabel('tech', 'vi'), 'Công Nghệ');
+  assert.strictEqual(getCategoryLabel('tech', 'en'), 'Tech');
+  assert.strictEqual(getCategoryLabel('blockchain', 'vi'), 'Blockchain');
+  assert.strictEqual(getCategoryLabel('unknown', 'vi'), 'unknown');
 });
 
 describe('escapeJsonLd', () => {

@@ -43,6 +43,8 @@ export const articleType = defineType({
         { type: 'ctaBanner' },
         { type: 'chartEmbed' },
         { type: 'videoEmbed' },
+        { type: 'faqItem' },
+        { type: 'sourceAttribution' },
       ],
     }),
     defineField({

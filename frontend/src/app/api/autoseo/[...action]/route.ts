@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import crypto from 'node:crypto';
-import { getSanityClient, markdownToBlocks, injectChartEmbedIfEligible } from '@/lib/sanity';
+import { getSanityClient, markdownToBlocks, injectChartEmbedIfEligible, type PortableTextBlock, type PortableTextCustomBlock } from '@/lib/sanity';
 import { cleanText, decodeEscapedUnicode, normalizeArticleMarkdown, sanitizeCategory } from '@/lib/site';
 
 export const dynamic = 'force-dynamic';
@@ -89,6 +90,109 @@ function normalizeSchemaJsonLd(raw: unknown): string | undefined {
 function normalizeTags(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
   return raw.map((t) => String(t || '').trim()).filter(Boolean).slice(0, 12);
+}
+
+function extractFeaturedImage(payload: any): string {
+  const fi = payload?.featuredImage;
+  const raw =
+    (typeof fi === 'string' ? fi : fi?.url || fi?.src) ||
+    payload?.featuredImageUrl ||
+    payload?.coverImage ||
+    payload?.thumbnail ||
+    payload?.image ||
+    '';
+  return decodeEscapedUnicode(String(raw))
+    .replace(/&#0*38;/gi, '&')
+    .replace(/&amp;/gi, '&')
+    .trim();
+}
+
+function extractTakeaways(payload: any): string[] {
+  const raw = payload?.takeaways ?? payload?.keyTakeaways;
+  const list = Array.isArray(raw) ? raw : Array.isArray(raw?.items) ? raw.items : [];
+  return list
+    .map((item: unknown) => {
+      if (typeof item === 'string') return cleanText(item);
+      if (item && typeof item === 'object') {
+        const obj = item as Record<string, unknown>;
+        return cleanText(String(obj.text ?? obj.title ?? obj.point ?? obj.content ?? ''));
+      }
+      return '';
+    })
+    .filter(Boolean)
+    .slice(0, 6);
+}
+
+function extractFaqItems(payload: any): Array<{ question: string; answer: string }> {
+  const raw = payload?.faq ?? payload?.faqs;
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((item: unknown) => {
+      if (!item || typeof item !== 'object') return null;
+      const obj = item as Record<string, unknown>;
+      const question = cleanText(String(obj.question ?? obj.q ?? ''))
+        .replace(/^(?:Q|Hỏi)\s*\d*\s*[:.\-]\s*/i, '')
+        .trim();
+      const answer = cleanText(String(obj.answer ?? obj.a ?? ''))
+        .replace(/^(?:A|Đáp|Trả lời)\s*\d*\s*[:.\-]\s*/i, '')
+        .trim();
+      return question && answer ? { question, answer } : null;
+    })
+    .filter((x): x is { question: string; answer: string } => Boolean(x))
+    .slice(0, 10);
+}
+
+function mergeStructuredBlocks(
+  blocks: Array<PortableTextBlock | PortableTextCustomBlock>,
+  takeaways: string[],
+  faqs: Array<{ question: string; answer: string }>
+): Array<PortableTextBlock | PortableTextCustomBlock> {
+  const key = () => crypto.randomBytes(4).toString('hex');
+  const next = [...blocks];
+
+  if (takeaways.length > 0 && !next.some((b: any) => b?._type === 'keyTakeaways')) {
+    next.unshift({
+      _type: 'keyTakeaways',
+      _key: `kt-${key()}`,
+      items: takeaways,
+    });
+  }
+
+  if (faqs.length > 0 && !next.some((b: any) => b?._type === 'faqItem')) {
+    const hasFaqHeading = next.some((b: any) => {
+      if (b?._type !== 'block' || !/^h[23]$/.test(b?.style || '')) return false;
+      const txt = (b.children || []).map((c: any) => c?.text || '').join(' ');
+      return /câu hỏi thường gặp|faq/i.test(txt);
+    });
+
+    const faqBlocks: Array<PortableTextBlock | PortableTextCustomBlock> = [];
+    if (!hasFaqHeading) {
+      faqBlocks.push({
+        _type: 'block',
+        _key: `faq-h2-${key()}`,
+        style: 'h2',
+        children: [{ _type: 'span', _key: `faq-span-${key()}`, text: 'Câu hỏi thường gặp' }],
+        markDefs: [],
+      });
+    }
+    for (const f of faqs) {
+      faqBlocks.push({
+        _type: 'faqItem',
+        _key: `faq-${key()}`,
+        question: f.question,
+        answer: f.answer,
+      });
+    }
+
+    const attrIdx = next.findIndex((b: any) => b?._type === 'sourceAttribution');
+    if (attrIdx >= 0) {
+      next.splice(attrIdx, 0, ...faqBlocks);
+    } else {
+      next.push(...faqBlocks);
+    }
+  }
+
+  return next;
 }
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ action?: string[] }> }) {
@@ -227,13 +331,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ act
 
   const category = normalizeCategory(payload.categories || payload.category);
   const tags = normalizeTags(payload.tags);
-  const thumbnail = String(payload.featuredImage?.url || payload.featuredImageUrl || payload.coverImage || '').trim();
+  const thumbnail = extractFeaturedImage(payload);
   const author = String(payload.author || 'AutoSEO AI');
   const parsedDate = payload.publishedAt ? new Date(payload.publishedAt) : null;
   const publishedAt = parsedDate && !Number.isNaN(parsedDate.getTime())
     ? parsedDate.toISOString()
     : new Date().toISOString();
-  const body = injectChartEmbedIfEligible(markdownToBlocks(contentMarkdown), category, title);
+  const takeaways = extractTakeaways(payload);
+  const faqs = extractFaqItems(payload);
+  const baseBlocks = mergeStructuredBlocks(markdownToBlocks(contentMarkdown), takeaways, faqs);
+  const body = injectChartEmbedIfEligible(baseBlocks, category, title);
   const schemaJsonLd = normalizeSchemaJsonLd(payload.schemaJsonLd);
 
   const doc: any = {
@@ -272,6 +379,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ act
     console.error('[autoseo] sanity publish failed', err);
     return NextResponse.json({ success: false, error: err?.message || 'Sanity publish failed' }, { status: 500 });
   }
+
+  try {
+    revalidatePath('/vi');
+    revalidatePath(`/vi/${category}`);
+    revalidatePath(`/vi/${category}/${slug}`);
+  } catch { /* ignore outside Next request cache */ }
 
   const siteBase = (process.env.NEXT_PUBLIC_SITE_URL || 'https://news.minds.io.vn').replace(/\/$/, '');
   const publishedUrl = `${siteBase}/vi/${category}/${slug}`;

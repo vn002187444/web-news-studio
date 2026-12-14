@@ -8,13 +8,16 @@ import { Link } from '@/i18n/routing';
 import RecommendedArticles from '@/components/ui/RecommendedArticles';
 import MarkdownBody from '@/components/ui/MarkdownBody';
 import PortableArticleBody from '@/components/ui/PortableArticleBody';
-import { useTranslations } from 'next-intl';
+import { useTranslations, useLocale } from 'next-intl';
 import { UnifiedPost } from '@/lib/posts';
+import { getCategoryLabel } from '@/lib/site';
 
 interface TocItem { id: string; text: string; level: number }
 
 export default function SingleArticleClient({ content, body, meta, slug, allPosts }: { content: string, body?: any[], meta: any, slug: string, allPosts: UnifiedPost[] }) {
   const t = useTranslations('Common');
+  const locale = useLocale();
+  const categoryLabel = getCategoryLabel(meta.category, locale);
   const { scrollYProgress } = useScroll();
   const scaleX = useSpring(scrollYProgress, {
     stiffness: 100,
@@ -157,11 +160,30 @@ export default function SingleArticleClient({ content, body, meta, slug, allPost
         </aside>
 
         {/* Main Content */}
-        <div className="col-span-1 lg:col-span-8">
+        <div className="col-span-1 lg:col-span-8 min-w-0">
           <header className="mb-12">
+            <nav aria-label="Breadcrumb" className="mb-5">
+              <ol className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-gray-500 min-w-0">
+                <li className="shrink-0">
+                  <Link href="/" className="hover:text-red-600 transition-colors">
+                    {locale === 'en' ? 'Home' : 'Trang chủ'}
+                  </Link>
+                </li>
+                <li aria-hidden="true" className="shrink-0 text-gray-300">/</li>
+                <li className="shrink-0">
+                  <Link href={`/${meta.category}`} className="hover:text-red-600 transition-colors">
+                    {categoryLabel}
+                  </Link>
+                </li>
+                <li aria-hidden="true" className="shrink-0 text-gray-300">/</li>
+                <li aria-current="page" className="truncate text-gray-700 font-medium">
+                  {meta.title}
+                </li>
+              </ol>
+            </nav>
             <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
               <div className="flex items-center gap-3 font-mono text-xs uppercase text-red-600">
-                <Link href={`/${meta.category}`} className="hover:underline">{meta.category}</Link>
+                <Link href={`/${meta.category}`} className="hover:underline">{categoryLabel}</Link>
                 <span className="w-1 h-1 bg-gray-300 rounded-full" />
                 <span className="text-gray-500">{new Date(meta.publishedAt).toLocaleDateString('vi-VN')}</span>
                 <span className="w-1 h-1 bg-gray-300 rounded-full" />

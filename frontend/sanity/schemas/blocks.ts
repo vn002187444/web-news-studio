@@ -58,4 +58,35 @@ export const videoEmbedBlock = defineType({
   preview: { select: { title: 'url', subtitle: 'caption' } },
 });
 
-export const portableBlocks = [keyTakeawaysBlock, expertQuoteBlock, ctaBannerBlock, chartEmbedBlock, videoEmbedBlock];
+export const faqItemBlock = defineType({
+  name: 'faqItem',
+  title: 'Câu hỏi thường gặp (FAQ)',
+  type: 'object',
+  fields: [
+    defineField({ name: 'question', title: 'Câu hỏi', type: 'string', validation: (r) => r.required() }),
+    defineField({ name: 'answer', title: 'Câu trả lời', type: 'text', rows: 3, validation: (r) => r.required() }),
+  ],
+  preview: { select: { title: 'question', subtitle: 'answer' } },
+});
+
+export const sourceAttributionBlock = defineType({
+  name: 'sourceAttribution',
+  title: 'Nguồn tin & Lưu ý biên tập',
+  type: 'object',
+  fields: [
+    defineField({ name: 'sourceName', title: 'Tên nguồn tin', type: 'string' }),
+    defineField({ name: 'sourceUrl', title: 'Liên kết gốc', type: 'url' }),
+    defineField({ name: 'note', title: 'Lưu ý biên tập', type: 'text', rows: 2 }),
+  ],
+  preview: { select: { title: 'sourceName', subtitle: 'sourceUrl' } },
+});
+
+export const portableBlocks = [
+  keyTakeawaysBlock,
+  expertQuoteBlock,
+  ctaBannerBlock,
+  chartEmbedBlock,
+  videoEmbedBlock,
+  faqItemBlock,
+  sourceAttributionBlock,
+];

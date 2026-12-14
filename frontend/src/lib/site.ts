@@ -5,8 +5,11 @@ export const SITE_URL =
 export const SITE_NAME = 'News Studio';
 
 export function absoluteUrl(path: string): string {
-  if (!path.startsWith('/')) return `${SITE_URL}/${path}`;
-  return `${SITE_URL}${path}`;
+  const trimmed = (path || '').trim();
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (trimmed.startsWith('//')) return `https:${trimmed}`;
+  if (!trimmed.startsWith('/')) return `${SITE_URL}/${trimmed}`;
+  return `${SITE_URL}${trimmed}`;
 }
 
 /**
@@ -61,6 +64,26 @@ export const VALID_ARTICLE_CATEGORIES = new Set([
   'education',
   'science',
 ]);
+
+export const CATEGORY_LABELS: Record<string, { vi: string; en: string }> = {
+  world: { vi: 'Thời Sự', en: 'World' },
+  tech: { vi: 'Công Nghệ', en: 'Tech' },
+  blockchain: { vi: 'Blockchain', en: 'Web3' },
+  game: { vi: 'Esports', en: 'Gaming' },
+  finance: { vi: 'Tài Chính', en: 'Markets' },
+  lifestyle: { vi: 'Đời Sống', en: 'Lifestyle' },
+  sports: { vi: 'Thể Thao', en: 'Sports' },
+  entertainment: { vi: 'Giải Trí', en: 'Showbiz' },
+  education: { vi: 'Giáo Dục', en: 'Campus' },
+  science: { vi: 'Khoa Học', en: 'Science' },
+};
+
+export function getCategoryLabel(category: string, locale = 'vi'): string {
+  const key = (category || '').toLowerCase().trim();
+  const entry = CATEGORY_LABELS[key];
+  if (!entry) return category;
+  return locale === 'en' ? entry.en : entry.vi;
+}
 
 export function sanitizeCategory(category: unknown, fallback = 'tech'): string {
   const c = typeof category === 'string' ? category.toLowerCase().trim() : '';

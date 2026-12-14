@@ -2,7 +2,7 @@ import { getPostUnified, getAllPostsUnified, UnifiedPost } from '@/lib/posts';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { Metadata } from 'next';
 import SingleArticleClient from './SingleArticleClient';
-import { SITE_URL, absoluteUrl, smartTruncate, cleanText, NON_ARTICLE_SEGMENTS, isLegacyBoilerplateContent, sanitizeCategory, escapeJsonLd, decodeEscapedUnicode } from '@/lib/site';
+import { SITE_URL, absoluteUrl, smartTruncate, cleanText, NON_ARTICLE_SEGMENTS, isLegacyBoilerplateContent, sanitizeCategory, getCategoryLabel, escapeJsonLd, decodeEscapedUnicode } from '@/lib/site';
 import { optimizeThumbnail } from '@/lib/image';
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string; slug: string; category: string }> }): Promise<Metadata> {
@@ -15,7 +15,8 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   const safePostCategory = sanitizeCategory(post.meta.category);
   const canonicalCategory = NON_ARTICLE_SEGMENTS.has(category) ? safePostCategory : category;
   const url = `/${locale}/${canonicalCategory}/${slug}`;
-  const ogImageUrl = post.meta.thumbnail ? absoluteUrl(post.meta.thumbnail) : absoluteUrl('/icon-512x512.png');
+  const rawThumb = cleanText(post.meta.thumbnail).replace(/&#0*38;/gi, '&').replace(/&amp;/gi, '&');
+  const ogImageUrl = rawThumb ? absoluteUrl(rawThumb) : absoluteUrl('/icon-512x512.png');
   const title = cleanText(post.meta.title);
   const excerpt = cleanText(post.meta.excerpt);
   // Vietnamese is the indexable locale; /en stays out of the index (matches root layout).
@@ -118,7 +119,7 @@ export default async function SingleArticlePage({ params }: { params: Promise<{ 
     '@type': 'NewsArticle',
     headline: postTitle,
     description: postExcerpt,
-    image: [heroThumb],
+    image: [absoluteUrl(heroThumb)],
     datePublished: post.meta.publishedAt,
     dateModified: post.meta.publishedAt,
     mainEntityOfPage: { '@type': 'WebPage', '@id': pageUrl },
@@ -148,7 +149,13 @@ export default async function SingleArticlePage({ params }: { params: Promise<{ 
           '@type': parsed['@type'] || 'NewsArticle',
           headline: cleanText(parsed.headline || postTitle),
           description: cleanText(parsed.description || postExcerpt),
-          image: parsed.image && (!Array.isArray(parsed.image) || parsed.image.length > 0) ? parsed.image : defaultJsonLd.image,
+          image: parsed.image && (!Array.isArray(parsed.image) || parsed.image.length > 0)
+            ? (Array.isArray(parsed.image)
+                ? parsed.image.map((img: unknown) => (typeof img === 'string' ? absoluteUrl(img) : img))
+                : typeof parsed.image === 'string'
+                  ? absoluteUrl(parsed.image)
+                  : parsed.image)
+            : defaultJsonLd.image,
           mainEntityOfPage: parsed.mainEntityOfPage || defaultJsonLd.mainEntityOfPage,
           publisher: parsed.publisher || defaultJsonLd.publisher,
         };
@@ -171,7 +178,7 @@ export default async function SingleArticlePage({ params }: { params: Promise<{ 
       {
         '@type': 'ListItem',
         position: 2,
-        name: post.meta.category,
+        name: getCategoryLabel(canonicalCategory, locale),
         item: `${SITE_URL}/${locale}/${canonicalCategory}`,
       },
       {
