@@ -94,6 +94,13 @@ export default async function RootLayout({ children, params }: Readonly<{ childr
       className={`${inter.variable} ${playfair.variable} ${spaceMono.variable} font-sans h-full antialiased selection:bg-black selection:text-white`}
     >
       <head>
+        {/* Google Analytics 4 */}
+        <script async src="https://www.googletagmanager.com/gtag/js?id=G-QVWQEMDC8J" />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-QVWQEMDC8J');`,
+          }}
+        />
         {/* Preload web manifest to prevent render-blocking discovery */}
         <link rel="preload" href="/manifest.webmanifest" as="fetch" crossOrigin="anonymous" />
         {/* Rút ngắn handshake tới host ảnh chính → cải thiện LCP (ảnh hero đã priority) */}
