@@ -1,6 +1,6 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { absoluteUrl, SITE_URL, escapeJsonLd, toSlug, smartTruncate, getCategoryLabel } from './site';
+import { absoluteUrl, SITE_URL, escapeJsonLd, toSlug, smartTruncate, formatNewsSeoTitle, getCategoryLabel } from './site';
 
 test('absoluteUrl utility', async (t) => {
   await t.test('prepends SITE_URL to paths starting with /', () => {
@@ -147,5 +147,31 @@ describe('smartTruncate', () => {
   test('falls back to hard truncate if no space or punctuation found', () => {
     const text = 'Thisisalongtextwithoutspacesorpunctuation';
     assert.strictEqual(smartTruncate(text, 10), 'Thisisalon...');
+  });
+});
+
+describe('formatNewsSeoTitle', () => {
+  test('appends brand suffix when total stays <= 60 chars', () => {
+    const res = formatNewsSeoTitle('Chip AI mới tăng tốc độ suy luận', 'News Studio', 60);
+    assert.strictEqual(res.absoluteTitle, 'Chip AI mới tăng tốc độ suy luận | News Studio');
+    assert.ok(res.absoluteTitle.length <= 60);
+  });
+
+  test('omits brand suffix when headline already fits 47..60 chars', () => {
+    const headline = 'OpenAI ra mắt mô hình suy luận thế hệ mới cho doanh nghiệp';
+    const res = formatNewsSeoTitle(headline, 'News Studio', 60);
+    assert.strictEqual(res.absoluteTitle, headline);
+    assert.ok(res.absoluteTitle.length <= 60);
+  });
+
+  test('truncates long headlines cleanly on word boundary <= 60 chars', () => {
+    const headline =
+      'AI Agent tự hành trong doanh nghiệp 2026: Từ trợ lý hỏi đáp sang thực thi quy trình | News Studio';
+    const res = formatNewsSeoTitle(headline, 'News Studio', 60);
+    assert.ok(res.absoluteTitle.length <= 60);
+    assert.strictEqual(
+      res.absoluteTitle,
+      'AI Agent tự hành trong doanh nghiệp 2026: Từ trợ lý hỏi đáp'
+    );
   });
 });

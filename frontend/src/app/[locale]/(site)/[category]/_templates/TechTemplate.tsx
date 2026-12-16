@@ -43,11 +43,11 @@ export default function TechTemplate({ articles }: { articles: any[] }) {
 
       <div className="max-w-[1600px] mx-auto relative z-10">
         {/* Glitch Typography Title — keyframes ngẫu nhiên clip-path + text-shadow */}
-        <h1 className="text-3xl sm:text-5xl md:text-8xl break-words font-mono font-bold tracking-tighter uppercase mb-6 inline-block relative select-none overflow-hidden">
-          <span className="relative z-10 animate-glitch-main block">CÔNG NGHỆ<span className="text-transparent [-webkit-text-stroke:1px_white]">_TƯƠNG LAI</span></span>
-          <span aria-hidden="true" className="absolute inset-0 text-cyan-400 opacity-70 animate-glitch-rgb1">CÔNG NGHỆ_TƯƠNG LAI</span>
-          <span aria-hidden="true" className="absolute inset-0 text-red-500 opacity-70 animate-glitch-rgb2">CÔNG NGHỆ_TƯƠNG LAI</span>
-        </h1>
+        <div className="mb-6 inline-block relative select-none overflow-hidden">
+          <h1 className="text-3xl sm:text-5xl md:text-8xl break-words font-mono font-bold tracking-tighter uppercase relative z-10 animate-glitch-main block">CÔNG NGHỆ<span className="text-transparent [-webkit-text-stroke:1px_white]">_TƯƠNG LAI</span></h1>
+          <span aria-hidden="true" className="text-3xl sm:text-5xl md:text-8xl break-words font-mono font-bold tracking-tighter uppercase pointer-events-none absolute inset-0 text-cyan-400 opacity-70 animate-glitch-rgb1">CÔNG NGHỆ_TƯƠNG LAI</span>
+          <span aria-hidden="true" className="text-3xl sm:text-5xl md:text-8xl break-words font-mono font-bold tracking-tighter uppercase pointer-events-none absolute inset-0 text-red-500 opacity-70 animate-glitch-rgb2">CÔNG NGHỆ_TƯƠNG LAI</span>
+        </div>
         <p className="font-mono text-xs uppercase tracking-widest text-white/60 mb-12">Trí tuệ nhân tạo / Phần cứng / Phần mềm / Khởi nghiệp — Rê chuột vào từng thẻ để khám phá</p>
 
         {/* Accordion dọc 4 topics — Framer layout mở rộng/collapse */}

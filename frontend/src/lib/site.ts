@@ -234,3 +234,29 @@ export function smartTruncate(text: string | null | undefined, maxLength: number
 
   return sliced.trim() + '...';
 }
+
+export function formatNewsSeoTitle(
+  rawTitle: string | null | undefined,
+  brandSuffix = SITE_NAME,
+  maxLen = 60
+): { absoluteTitle: string; cleanHeadline: string } {
+  const cleanHeadline = cleanText(rawTitle)
+    .replace(/\s*\|\s*News Studio\s*$/i, '')
+    .trim();
+  if (!cleanHeadline) {
+    return { absoluteTitle: brandSuffix, cleanHeadline: brandSuffix };
+  }
+  const withBrand = `${cleanHeadline} | ${brandSuffix}`;
+  if (withBrand.length <= maxLen) {
+    return { absoluteTitle: withBrand, cleanHeadline };
+  }
+  if (cleanHeadline.length <= maxLen) {
+    return { absoluteTitle: cleanHeadline, cleanHeadline };
+  }
+  const sliced = cleanHeadline.slice(0, maxLen);
+  const lastSpace = sliced.lastIndexOf(' ');
+  const base = (lastSpace >= Math.floor(maxLen * 0.5) ? sliced.slice(0, lastSpace) : sliced)
+    .replace(/[,:;|\-–—\s]+$/, '')
+    .trim();
+  return { absoluteTitle: base || sliced.trim(), cleanHeadline };
+}
