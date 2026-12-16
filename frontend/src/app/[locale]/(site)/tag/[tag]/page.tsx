@@ -21,6 +21,9 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   const { tag: label, canonicalSlug, posts } = await getPostsByTagUnified(tag);
   const title = `Chủ đề ${label} — ${posts.length} bài viết`;
   const canonicalUrl = `/${locale}/tag/${canonicalSlug}`;
+  const robots = (locale !== 'vi' || posts.length < 3)
+    ? { index: false, follow: true }
+    : { index: true, follow: true };
   return {
     title,
     description: `Tổng hợp ${posts.length} bài viết về ${label} mới nhất.`,
@@ -28,10 +31,10 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
       canonical: canonicalUrl,
       languages: {
         vi: `/vi/tag/${canonicalSlug}`,
-        en: `/en/tag/${canonicalSlug}`,
         'x-default': `/vi/tag/${canonicalSlug}`,
       },
     },
+    robots,
     openGraph: { title, description: `Tổng hợp ${posts.length} bài viết về ${label}.`, url: canonicalUrl, type: 'website' },
   };
 }

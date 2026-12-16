@@ -56,13 +56,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     tags = [];
   }
 
-  const tagRoutes: MetadataRoute.Sitemap = tags.flatMap((tagObj) =>
-    indexableLocales.map((locale) => ({
-      url: `${baseUrl}/${locale}/tag/${tagObj.slug}`,
-      changeFrequency: 'weekly' as const,
-      priority: 0.5,
-    }))
-  );
+  const tagRoutes: MetadataRoute.Sitemap = tags
+    .filter((tagObj) => tagObj.count >= 3)
+    .flatMap((tagObj) =>
+      indexableLocales.map((locale) => ({
+        url: `${baseUrl}/${locale}/tag/${tagObj.slug}`,
+        changeFrequency: 'weekly' as const,
+        priority: 0.5,
+      }))
+    );
 
   const homeRoutes: MetadataRoute.Sitemap = indexableLocales.map((locale) => ({
     url: `${baseUrl}/${locale}`,
