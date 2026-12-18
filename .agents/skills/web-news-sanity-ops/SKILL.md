@@ -12,7 +12,7 @@ description: >-
 ## 1. Repository & Secret Identity
 - **Repo**: `vn002187444/web-news-studio` (`g:\My Drive\Project\WEb news`)
 - **Domain / Site**: `https://news.minds.io.vn` (`News Studio`, AutoSEO `site_mstudio_05`)
-- **Secrets**: Uses `AUTOSEO_PARTNER_SECRET=autoseo_sec_news_live_2026` (never `autoseo_sec_mstudio_live_2026`, which belongs to `mstudio.minds.io.vn`).
+- **Secrets**: Uses a dedicated `AUTOSEO_PARTNER_SECRET` stored in Cloudflare Worker Secrets (`news-studio`), GitHub Repository Secrets, and `frontend/.env.local` (never commit plaintext values or share with `mstudio.minds.io.vn`).
 - **Token Locations**: `SANITY_API_TOKEN` is stored in `frontend/.env.local` (gitignored), GitHub Repository Secrets, and Cloudflare Worker `news-studio` secrets.
 
 ## 2. Sanity Portable Text & Migration Workflow

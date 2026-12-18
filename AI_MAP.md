@@ -1,0 +1,27 @@
+# AI_MAP — News Studio (`news.minds.io.vn`)
+
+Bản đồ mã nguồn chính thức (cập nhật sau Wave 1–4) giúp Agent và lập trình viên định vị nhanh từng phân hệ.
+
+## Cấu trúc thư mục chính
+
+- `frontend/src/app/[locale]/(site)/`: Các tuyến trang công khai song ngữ (`[category]`, `about`, `contact`, `editorial-guidelines`, `privacy`, `terms`, `tag`).
+- `frontend/src/app/studio/`: Sanity Studio CMS tích hợp sẵn.
+- `frontend/src/app/api/`:
+  - `health/` — Kiểm tra sức khỏe hệ thống (`/api/health` và `/health`).
+  - `autoseo/` — Webhook nhận bài từ AutoSEO Central Hub (xác thực `AUTOSEO_PARTNER_SECRET`).
+  - `cron/` — Endpoint tự động hóa `autoblog`.
+  - `revalidate/` — Làm mới cache on-demand.
+  - `draft/`, `disable-draft/` — Chế độ xem trước bản nháp Sanity.
+  - `feed/` — Xuất RSS Feed XML (`/api/feed`).
+  - `og/` — Sinh ảnh Open Graph động.
+  - `search/`, `views/`, `sports/`, `studio-ai/` — Tìm kiếm, đếm lượt xem, dữ liệu thể thao & AI hỗ trợ viết bài.
+- `frontend/src/app/sitemap.ts`, `robots.ts`, `middleware.ts`: Sitemap XML/MD, kiểm soát bot (`Reflectionbot`, `Bytespider`, `PetalBot`, `Amazonbot`) và routing locale.
+- `frontend/src/components/`: `Header.tsx`, `Footer.tsx`, `SingleArticleClient.tsx`, `PortableArticleBody.tsx`, `MarkdownBody.tsx`, `SearchProvider.tsx`, `ui/ClientDecorations.tsx`.
+- `frontend/messages/`: Tệp bản dịch song ngữ `vi.json` và `en.json`.
+- `frontend/next.config.mjs` & `open-next.config.ts`: Cấu hình Next.js, CSP headers và adapter OpenNext Cloudflare Workers.
+- `scripts/`: Script bảo trì định kỳ (`daily-morning-audit.mjs`, `clean-sanity-articles.mjs`).
+
+## Lưu ý vận hành
+
+- Không sử dụng `rehype-raw` để render HTML thô từ nguồn ngoài; mọi nội dung Sanity đi qua Portable Text chuẩn.
+- Sửa đổi giao diện phải đồng bộ khóa dịch trong cả `frontend/messages/vi.json` và `frontend/messages/en.json`.

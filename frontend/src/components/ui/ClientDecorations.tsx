@@ -5,11 +5,6 @@ import React, { ReactNode } from 'react';
 import SmoothScrollProvider from './SmoothScrollProvider';
 
 // Heavy, purely decorative client-only components: safe to skip SSR.
-const HomepagePreloader = dynamic(
-  () => import('@/components/ui/HomepagePreloader'),
-  { ssr: false }
-);
-
 const CustomCursor = dynamic(
   () => import('@/components/ui/CustomCursor'),
   { ssr: false }
@@ -25,7 +20,6 @@ const CustomCursor = dynamic(
 export default function ClientDecorations({ children }: { children: ReactNode }) {
   return (
     <>
-      <HomepagePreloader />
       <CustomCursor />
       <SmoothScrollProvider>{children}</SmoothScrollProvider>
     </>

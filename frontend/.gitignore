@@ -42,3 +42,7 @@ next-env.d.ts
 
 # generated per-post worker static assets (built from posts-manifest.json)
 /public/data/posts/
+
+# local build logs & duplicate lockfile (CI uses npm ci + package-lock.json)
+build-out.txt
+pnpm-lock.yaml

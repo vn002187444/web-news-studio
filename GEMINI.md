@@ -10,7 +10,7 @@
 
 - **Repository:** `vn002187444/web-news-studio` (`g:\My Drive\Project\WEb news`)
 - **Domain / Worker:** `https://news.minds.io.vn` (`News Studio`, Cloudflare Worker `news-studio`, AutoSEO `site_mstudio_05`)
-- **Secret riêng:** `AUTOSEO_PARTNER_SECRET=autoseo_sec_news_live_2026` (TUYỆT ĐỐI KHÔNG nhầm sang `autoseo_sec_mstudio_live_2026` của `mstudio.minds.io.vn`).
+- **Secret riêng:** `AUTOSEO_PARTNER_SECRET` (lưu riêng cho `news-studio` trong Cloudflare Worker Secrets & GitHub Repository Secrets — TUYỆT ĐỐI KHÔNG commit giá trị thật vào repo và KHÔNG dùng chung với `mstudio.minds.io.vn`).
 - **Vị trí `SANITY_API_TOKEN`:** `frontend/.env.local` (gitignored), GitHub Repository Secrets, và Cloudflare Worker `news-studio` secrets.
 
 ---

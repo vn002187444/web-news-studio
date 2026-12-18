@@ -50,16 +50,16 @@ export default function Header() {
 
   // Danh mục đầy đủ với mô tả & icon
   const allCategories = [
-    { href: '/world', key: 'world', label: t('world'), icon: '🌐', desc: 'Thời sự, địa chính trị & tin tức toàn cầu', badge: 'Hot' },
-    { href: '/tech', key: 'tech', label: t('tech'), icon: '⚛', desc: 'Trí tuệ nhân tạo, thiết bị & phần mềm', badge: '3D WebGL' },
-    { href: '/blockchain', key: 'blockchain', label: t('blockchain'), icon: '₿', desc: 'Web3, tiền mã hóa & hợp đồng thông minh', badge: 'Bloom' },
-    { href: '/finance', key: 'finance', label: t('finance'), icon: '📈', desc: 'Thị trường tài chính, chứng khoán & vĩ mô', badge: 'Live' },
-    { href: '/game', key: 'game', label: t('game'), icon: '✜', desc: 'Đấu trường Esports, PC Master Race & Mobile', badge: 'Esports' },
-    { href: '/lifestyle', key: 'lifestyle', label: t('lifestyle'), icon: '✦', desc: 'Phong cách sống đương đại, nghệ thuật sống', badge: 'Curated' },
-    { href: '/sports', key: 'sports', label: t('sports'), icon: '⚽', desc: 'Tin tức thể thao đỉnh cao, bóng đá & giải đấu' },
-    { href: '/entertainment', key: 'entertainment', label: t('entertainment'), icon: '🎬', desc: 'Điện ảnh, âm nhạc & văn hóa đại chúng' },
-    { href: '/education', key: 'education', label: t('education'), icon: '🎓', desc: 'Tri thức số, kỹ năng tương lai & học thuật' },
-    { href: '/science', key: 'science', label: t('science'), icon: '🔬', desc: 'Khám phá vũ trụ, phát minh & công nghệ sinh học' },
+    { href: '/world', key: 'world', label: t('world'), icon: '🌐', desc: t('desc_world'), badge: 'Hot' },
+    { href: '/tech', key: 'tech', label: t('tech'), icon: '⚛', desc: t('desc_tech'), badge: 'AI' },
+    { href: '/blockchain', key: 'blockchain', label: t('blockchain'), icon: '₿', desc: t('desc_blockchain'), badge: 'Web3' },
+    { href: '/finance', key: 'finance', label: t('finance'), icon: '📈', desc: t('desc_finance'), badge: 'Live' },
+    { href: '/game', key: 'game', label: t('game'), icon: '✜', desc: t('desc_game'), badge: 'Esports' },
+    { href: '/lifestyle', key: 'lifestyle', label: t('lifestyle'), icon: '✦', desc: t('desc_lifestyle'), badge: 'Curated' },
+    { href: '/sports', key: 'sports', label: t('sports'), icon: '⚽', desc: t('desc_sports') },
+    { href: '/entertainment', key: 'entertainment', label: t('entertainment'), icon: '🎬', desc: t('desc_entertainment') },
+    { href: '/education', key: 'education', label: t('education'), icon: '🎓', desc: t('desc_education') },
+    { href: '/science', key: 'science', label: t('science'), icon: '🔬', desc: t('desc_science') },
   ];
 
   // Quick categories: hiện đủ 9 chuyên mục trên thanh menu ngang (màn xl+)
@@ -104,7 +104,7 @@ export default function Header() {
               aria-expanded={isDropdownOpen}
               aria-haspopup="true"
               aria-controls="category-dropdown"
-              aria-label="Mở danh sách chuyên mục"
+              aria-label={t('open_categories_aria')}
             >
               <span className="text-sm">☰</span>
               <span className="tracking-wider font-semibold">{t('categories')}</span>
@@ -137,7 +137,7 @@ export default function Header() {
                       </span>
                     </div>
                     <span className="font-mono text-[10px] text-white/40 uppercase hidden sm:inline">
-                      10 Chuyên Mục Chuyên Sâu
+                      {t('categories_count')}
                     </span>
                   </div>
 
@@ -182,7 +182,7 @@ export default function Header() {
                   {/* Dropdown Footer */}
                   <div className="mt-4 pt-3 border-t border-white/10 flex items-center justify-between text-[11px] font-mono text-white/50">
                     <span className="flex items-center gap-1.5">
-                      <span className="text-red-500">●</span> Hệ thống cập nhật tin tự động mỗi giờ
+                      <span className="text-red-500">●</span> {t('auto_update_note')}
                     </span>
                     <button
                       onClick={() => {
@@ -191,7 +191,7 @@ export default function Header() {
                       }}
                       className="text-red-400 hover:text-red-300 transition-colors underline underline-offset-2"
                     >
-                      Tìm kiếm bài viết (⌘K)
+                      {t('search_articles_shortcut')}
                     </button>
                   </div>
                 </motion.div>
@@ -259,10 +259,10 @@ export default function Header() {
               onClick={openSearch}
               className="flex items-center gap-2 font-mono text-xs border border-white/20 bg-white/5 hover:bg-white hover:text-black text-white px-3 sm:px-4 py-1.5 rounded-full transition-all duration-300 backdrop-blur-md group shadow-sm" 
               data-cursor="SEARCH"
-              aria-label="Tìm kiếm bài viết (Cmd+K)"
+              aria-label={t('search_aria')}
             >
               <span className="text-sm">🔍</span>
-              <span className="hidden sm:inline uppercase text-[11px] tracking-wider">Tìm kiếm</span>
+              <span className="hidden sm:inline uppercase text-[11px] tracking-wider">{t('search_label')}</span>
               <kbd className="hidden md:inline text-[9px] bg-white/20 group-hover:bg-black/10 px-1.5 py-0.5 rounded font-mono border border-white/20">
                 ⌘K
               </kbd>
