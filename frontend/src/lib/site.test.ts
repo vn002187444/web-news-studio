@@ -178,6 +178,7 @@ describe('formatNewsSeoTitle', () => {
 describe('hotlink & og:image resilience', () => {
   test('detects hotlink-blocked VnExpress CDN hosts', () => {
     assert.strictEqual(isHotlinkBlockedHost('https://i1-vnexpress.vnecdn.net/2026/12/17/img.jpg'), true);
+    assert.strictEqual(isHotlinkBlockedHost('https://vcdn1-vnexpress.vnecdn.net/2026/12/18/wm31.jpg'), true);
     assert.strictEqual(isHotlinkBlockedHost('https://cdn.sanity.io/images/cb3cdnq7/production/a.jpg'), false);
     assert.strictEqual(isHotlinkBlockedHost('/icon-512x512.png'), false);
   });

@@ -36,19 +36,28 @@ import { getMessages } from 'next-intl/server';
 import { setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { routing } from '@/i18n/routing';
-import { SITE_URL, SITE_NAME } from '@/lib/site';
+import { SITE_URL, SITE_NAME, escapeJsonLd } from '@/lib/site';
 import NextTopLoader from 'nextjs-toploader';
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const { locale } = await params;
-  const other = locale === 'vi' ? 'en' : 'vi';
+  const isEn = locale === 'en';
+  const other = isEn ? 'vi' : 'en';
+  const defaultTitle = isEn
+    ? 'News Studio | Next-Gen AI Journalism Platform'
+    : 'News Studio | Nền Tảng Báo Chí Kỷ Nguyên Mới';
+  const defaultDescription = isEn
+    ? 'Experience next-generation multi-dimensional news with deep AI-powered analysis across tech, markets, and global affairs.'
+    : 'Trải nghiệm tin tức đột phá với giao diện 3D và nội dung phân tích chuyên sâu được vận hành bởi AI.';
+  const ogImageUrl = `${SITE_URL}/api/og?title=${encodeURIComponent(SITE_NAME)}&category=${encodeURIComponent(isEn ? 'NEWS' : 'TIN TỨC')}`;
+
   return {
     metadataBase: new URL(SITE_URL),
     title: {
-      default: 'News Studio | Nền Tảng Báo Chí Kỷ Nguyên Mới',
+      default: defaultTitle,
       template: '%s | News Studio',
     },
-    description: 'Trải nghiệm tin tức đột phá với giao diện 3D và nội dung phân tích chuyên sâu được vận hành bởi AI.',
+    description: defaultDescription,
     icons: {
       icon: [{ url: '/icon.svg', type: 'image/svg+xml' }],
       apple: [{ url: '/apple-icon.png', sizes: '180x180', type: 'image/png' }],
@@ -61,12 +70,29 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
       },
     },
     openGraph: {
+      title: defaultTitle,
+      description: defaultDescription,
+      url: `${SITE_URL}/${locale}`,
       siteName: SITE_NAME,
-      locale: locale === 'vi' ? 'vi_VN' : 'en_US',
+      locale: isEn ? 'en_US' : 'vi_VN',
       alternateLocale: [other === 'vi' ? 'vi_VN' : 'en_US'],
       type: 'website',
+      images: [
+        {
+          url: ogImageUrl,
+          width: 1200,
+          height: 630,
+          alt: defaultTitle,
+        },
+      ],
     },
-    robots: locale === 'en' ? { index: false, follow: true } : { index: true, follow: true },
+    twitter: {
+      card: 'summary_large_image',
+      title: defaultTitle,
+      description: defaultDescription,
+      images: [ogImageUrl],
+    },
+    robots: isEn ? { index: false, follow: true } : { index: true, follow: true },
   };
 }
 
@@ -87,6 +113,29 @@ export default async function RootLayout({ children, params }: Readonly<{ childr
   // Providing all messages to the client
   // side is the easiest way to get started
   const messages = await getMessages();
+  const siteJsonLd = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'Organization',
+        '@id': `${SITE_URL}/#organization`,
+        name: SITE_NAME,
+        url: SITE_URL,
+        logo: {
+          '@type': 'ImageObject',
+          url: `${SITE_URL}/icon-512x512.png`,
+        },
+      },
+      {
+        '@type': 'WebSite',
+        '@id': `${SITE_URL}/#website`,
+        url: `${SITE_URL}/${locale}`,
+        name: SITE_NAME,
+        inLanguage: locale === 'en' ? 'en-US' : 'vi-VN',
+        publisher: { '@id': `${SITE_URL}/#organization` },
+      },
+    ],
+  };
 
   return (
     <html
@@ -98,6 +147,10 @@ export default async function RootLayout({ children, params }: Readonly<{ childr
         <link rel="preconnect" href="https://cdn.sanity.io" crossOrigin="anonymous" />
         <link rel="preconnect" href="https://autoseo.minds.io.vn" crossOrigin="anonymous" />
         <link rel="preconnect" href="https://images.unsplash.com" crossOrigin="anonymous" />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: escapeJsonLd(JSON.stringify(siteJsonLd)) }}
+        />
       </head>
       <body className="min-h-full flex flex-col bg-[#F4F4F0] text-[#111111] overflow-x-hidden w-full max-w-full">
         <Script

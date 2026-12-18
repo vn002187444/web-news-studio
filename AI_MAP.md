@@ -1,6 +1,6 @@
 # AI_MAP — News Studio (`news.minds.io.vn`)
 
-Bản đồ mã nguồn chính thức (cập nhật sau Wave 1–4) giúp Agent và lập trình viên định vị nhanh từng phân hệ.
+Bản đồ mã nguồn chính thức (cập nhật sau Wave 1–5) giúp Agent và lập trình viên định vị nhanh từng phân hệ.
 
 ## Cấu trúc thư mục chính
 
@@ -15,8 +15,9 @@ Bản đồ mã nguồn chính thức (cập nhật sau Wave 1–4) giúp Agent 
   - `feed/` — Xuất RSS Feed XML (`/api/feed`).
   - `og/` — Sinh ảnh Open Graph động.
   - `search/`, `views/`, `sports/`, `studio-ai/` — Tìm kiếm, đếm lượt xem, dữ liệu thể thao & AI hỗ trợ viết bài.
-- `frontend/src/app/sitemap.ts`, `robots.ts`, `middleware.ts`: Sitemap XML/MD, kiểm soát bot (`Reflectionbot`, `Bytespider`, `PetalBot`, `Amazonbot`) và routing locale.
-- `frontend/src/components/`: `Header.tsx`, `Footer.tsx`, `SingleArticleClient.tsx`, `PortableArticleBody.tsx`, `MarkdownBody.tsx`, `SearchProvider.tsx`, `ui/ClientDecorations.tsx`.
+- `frontend/src/app/sitemap.xml/`, `sitemap/[id]/`, `sitemap.md/`, `robots.ts`, `middleware.ts`: Sitemap XML/MD phân mảnh, kiểm soát bot (`Reflectionbot`, `Bytespider`, `PetalBot`, `Amazonbot`) và routing locale.
+- `frontend/src/components/ui/`: `Header.tsx`, `Footer.tsx`, `CommandPalette.tsx`, `MobileBottomNav.tsx`, `SearchProvider.tsx`, `ClientDecorations.tsx`.
+- `frontend/src/components/`: `SingleArticleClient.tsx`, `PortableArticleBody.tsx`, `MarkdownBody.tsx`.
 - `frontend/messages/`: Tệp bản dịch song ngữ `vi.json` và `en.json`.
 - `frontend/next.config.mjs` & `open-next.config.ts`: Cấu hình Next.js, CSP headers và adapter OpenNext Cloudflare Workers.
 - `scripts/`: Script bảo trì định kỳ (`daily-morning-audit.mjs`, `clean-sanity-articles.mjs`).

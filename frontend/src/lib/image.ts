@@ -1,3 +1,5 @@
+import { isHotlinkBlockedHost } from './site';
+
 export {
   resolveSmartThumbnail,
   isValidThumbnailUrl,
@@ -26,8 +28,13 @@ export function optimizeThumbnail(url: string | undefined | null, w = 1200, q = 
     }
   }
 
-  // Tránh double-encode Cloudinary/Sanity
-  if (cleanUrl.includes('cloudinary.com') || cleanUrl.includes('sanity.io')) {
+  // Chặn host hotlink 403 (vnecdn.net / vnexpress.net) -> fallback ảnh OG nội bộ
+  if (isHotlinkBlockedHost(cleanUrl)) {
+    return '/api/og?title=News+Studio&category=TIN+T%E1%BB%A8C';
+  }
+
+  // Tránh double-encode Cloudinary/Sanity hoặc /api/og động
+  if (cleanUrl.includes('cloudinary.com') || cleanUrl.includes('sanity.io') || cleanUrl.startsWith('/api/og')) {
     return cleanUrl;
   }
 

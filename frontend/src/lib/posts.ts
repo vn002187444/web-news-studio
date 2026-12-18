@@ -1,6 +1,6 @@
 import { getAllPosts as getMdxPosts, getPostBySlugAsync as getMdxPostAsync, type PostMeta } from './mdx';
 import { fetchSanityPosts, fetchSanityPost, fetchSanityByCategory, normalizePortableBody, type SanityArticle } from './sanity';
-import { toSlug, decodeEscapedUnicode, cleanText, normalizeArticleMarkdown, sanitizeCategory } from './site';
+import { toSlug, decodeEscapedUnicode, cleanText, normalizeArticleMarkdown, sanitizeCategory, isHotlinkBlockedHost, resolveOgImageUrl } from './site';
 import { cache } from 'react';
 
 export interface UnifiedPost {
@@ -36,19 +36,28 @@ function decodeDeep(value: any): any {
   return value;
 }
 
+function safeArticleThumbnail(rawThumb: string | undefined | null, title: string, category: string): string {
+  if (!rawThumb || isHotlinkBlockedHost(rawThumb)) {
+    return resolveOgImageUrl(rawThumb, title, category);
+  }
+  return rawThumb;
+}
+
 function fromSanity(a: SanityArticle): UnifiedPost {
   const normalizedContent = a.content ? normalizeArticleMarkdown(a.content) : '';
   const normalizedBody = Array.isArray(a.body) && a.body.length > 0
     ? normalizePortableBody(a.body, normalizedContent)
     : a.body;
+  const cleanTitle = cleanText(a.title);
+  const safeCategory = sanitizeCategory(a.category) as SanityArticle['category'];
   return {
     slug: a.slug,
     meta: {
-      title: cleanText(a.title),
+      title: cleanTitle,
       excerpt: cleanText(a.excerpt),
-      category: sanitizeCategory(a.category) as SanityArticle['category'],
+      category: safeCategory,
       publishedAt: a.publishedAt,
-      thumbnail: a.thumbnail,
+      thumbnail: safeArticleThumbnail(a.thumbnail, cleanTitle, safeCategory),
       tags: (a.tags || []).map((tag) => decodeEscapedUnicode(tag)),
       author: a.authorDetail?.name || a.author || 'AI Editor',
       authorAvatar: a.authorDetail?.avatar || '',
@@ -67,7 +76,12 @@ function fromSanity(a: SanityArticle): UnifiedPost {
 }
 
 function fromMdx(p: { slug: string; meta: PostMeta; content: string }): UnifiedPost {
-  return { ...p, source: 'mdx' };
+  const safeThumb = safeArticleThumbnail(p.meta?.thumbnail, p.meta?.title || p.slug, p.meta?.category || 'tech');
+  return {
+    ...p,
+    meta: { ...p.meta, thumbnail: safeThumb },
+    source: 'mdx',
+  };
 }
 
 const UNIFIED_CACHE_TTL_MS = 60_000;

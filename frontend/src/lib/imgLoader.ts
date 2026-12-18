@@ -42,12 +42,9 @@ export default function imgLoader({
       return u.toString();
     }
 
-    if (host.includes('vnecdn.net')) {
-      if (Array.from(u.searchParams.keys()).length > 0 || src.includes('?')) {
-        u.searchParams.set('w', String(Math.min(width, 800)));
-        u.searchParams.set('q', String(Math.min(quality ?? 70, 70)));
-        return u.toString();
-      }
+    // vnecdn.net / vnexpress.net chặn hotlink trả HTTP 403 -> fallback sang /api/og
+    if (host.includes('vnecdn.net') || host.includes('vnexpress.net')) {
+      return '/api/og?title=News+Studio&category=TIN+T%E1%BB%A8C';
     }
 
     return src;
