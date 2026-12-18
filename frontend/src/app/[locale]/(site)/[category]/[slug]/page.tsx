@@ -228,7 +228,7 @@ export default async function SingleArticlePage({ params }: { params: Promise<{ 
         meta={{ ...post.meta, title: postTitle, excerpt: postExcerpt, thumbnail: heroThumb }}
         slug={slug}
         allPosts={relatedPosts}
-        content={post.content}
+        content={post.body && post.body.length > 0 ? '' : post.content}
         body={post.body}
       />
     </>
