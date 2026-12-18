@@ -1,16 +1,29 @@
-import { MetadataRoute } from 'next';
 import { getAllPostsUnified, getAllTagsUnified } from '@/lib/posts';
 import { SITE_URL, isLegacyBoilerplateContent } from '@/lib/site';
 
-export const revalidate = 3600; // Cache 1 giờ trên Edge/ISR
-
-const POSTS_PER_SITEMAP = 500;
+export const POSTS_PER_SITEMAP = 500;
 const CATEGORIES = [
   'world', 'tech', 'blockchain', 'game', 'finance',
   'lifestyle', 'sports', 'entertainment', 'education', 'science',
 ];
 
-async function getIndexablePosts() {
+export interface SitemapUrlEntry {
+  url: string;
+  lastModified?: string;
+  changeFrequency?: string;
+  priority?: number;
+}
+
+export function escapeXml(str: string): string {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+export async function getIndexablePosts() {
   try {
     const posts = await getAllPostsUnified();
     return posts.filter((article) => {
@@ -29,40 +42,36 @@ async function getIndexablePosts() {
   }
 }
 
-export async function generateSitemaps() {
+export async function getSitemapChunkIds(): Promise<number[]> {
   const posts = await getIndexablePosts();
   const postChunks = Math.max(1, Math.ceil(posts.length / POSTS_PER_SITEMAP));
-  // id 0: trang chủ + chuyên mục + tags; id 1..N: từng lô 500 bài viết (tránh IncompleteRead >300KB)
-  const ids: Array<{ id: number }> = [{ id: 0 }];
+  const ids: number[] = [0];
   for (let i = 1; i <= postChunks; i++) {
-    ids.push({ id: i });
+    ids.push(i);
   }
   return ids;
 }
 
-export default async function sitemap(props: {
-  id: Promise<string | number>;
-}): Promise<MetadataRoute.Sitemap> {
-  const rawId = await props.id;
-  const id = Number(rawId) || 0;
-  const baseUrl = SITE_URL;
+export async function getSitemapEntries(id: number): Promise<SitemapUrlEntry[] | null> {
+  const baseUrl = SITE_URL.replace(/\/$/, '');
   const posts = await getIndexablePosts();
 
   if (id === 0) {
-    const homeRoutes: MetadataRoute.Sitemap = [
+    const nowIso = new Date().toISOString();
+    const homeRoutes: SitemapUrlEntry[] = [
       {
         url: `${baseUrl}/vi`,
-        lastModified: new Date(),
+        lastModified: nowIso,
         changeFrequency: 'always',
         priority: 1,
       },
     ];
 
-    const categoryRoutes: MetadataRoute.Sitemap = CATEGORIES.map((cat) => {
+    const categoryRoutes: SitemapUrlEntry[] = CATEGORIES.map((cat) => {
       const lastPost = posts.find((p) => p.meta.category.toLowerCase() === cat);
       const lastDate = lastPost
-        ? new Date((lastPost.meta as any).updatedAt || lastPost.meta.publishedAt)
-        : new Date();
+        ? new Date((lastPost.meta as any).updatedAt || lastPost.meta.publishedAt).toISOString()
+        : nowIso;
       return {
         url: `${baseUrl}/vi/${cat}`,
         lastModified: lastDate,
@@ -78,7 +87,7 @@ export default async function sitemap(props: {
       tags = [];
     }
 
-    const tagRoutes: MetadataRoute.Sitemap = tags
+    const tagRoutes: SitemapUrlEntry[] = tags
       .filter((tagObj) => tagObj.count >= 3)
       .slice(0, 300)
       .map((tagObj) => ({
@@ -91,11 +100,12 @@ export default async function sitemap(props: {
   }
 
   const start = (id - 1) * POSTS_PER_SITEMAP;
-  const slice = posts.slice(start, start + POSTS_PER_SITEMAP);
+  if (id < 1 || start >= posts.length) return null;
 
+  const slice = posts.slice(start, start + POSTS_PER_SITEMAP);
   return slice.map((article) => ({
     url: `${baseUrl}/vi/${article.meta.category}/${article.slug}`,
-    lastModified: new Date((article.meta as any).updatedAt || article.meta.publishedAt),
+    lastModified: new Date((article.meta as any).updatedAt || article.meta.publishedAt).toISOString(),
     changeFrequency: 'never',
     priority: 0.6,
   }));
