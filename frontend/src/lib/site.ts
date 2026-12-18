@@ -36,14 +36,19 @@ export function toSlug(s: string): string {
   if (!s) return '';
   const cached = slugMemo.get(s);
   if (cached !== undefined) return cached;
-  const slug = decodeEscapedUnicode(s)
+  const full = decodeEscapedUnicode(s)
     .toLowerCase()
     .replace(/[đĐ]/g, 'd')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/(^-|-$)+/g, '')
-    .slice(0, 80);
+    .replace(/(^-|-$)+/g, '');
+  let slug = full;
+  if (full.length > 80) {
+    const sliced = full.slice(0, 80);
+    const lastDash = sliced.lastIndexOf('-');
+    slug = (lastDash >= 40 ? sliced.slice(0, lastDash) : sliced).replace(/-+$/g, '');
+  }
   if (slugMemo.size >= 4096) slugMemo.clear();
   slugMemo.set(s, slug);
   return slug;
@@ -259,4 +264,35 @@ export function formatNewsSeoTitle(
     .replace(/[,:;|\-–—\s]+$/, '')
     .trim();
   return { absoluteTitle: base || sliced.trim(), cleanHeadline };
+}
+
+const HOTLINK_BLOCKED_HOSTS = /(^|\.)(?:vnecdn\.net|vnexpress\.net)$/i;
+
+/** Kiểm tra host ảnh nguồn thường chặn hotlink/crawler xã hội (HTTP 403). */
+export function isHotlinkBlockedHost(url: string | null | undefined): boolean {
+  const raw = (url || '').trim();
+  if (!raw || raw.startsWith('/')) return false;
+  try {
+    const host = new URL(raw.startsWith('//') ? `https:${raw}` : raw).hostname;
+    return HOTLINK_BLOCKED_HOSTS.test(host);
+  } catch {
+    return false;
+  }
+}
+
+/** Trả URL og:image an toàn cho Facebook/Zalo/X; tự fallback sang /api/og nếu host chặn hotlink. */
+export function resolveOgImageUrl(
+  rawThumb: string | null | undefined,
+  title: string,
+  category = 'TIN TỨC'
+): string {
+  const cleaned = cleanText(rawThumb).replace(/&#0*38;/gi, '&').replace(/&amp;/gi, '&');
+  if (!cleaned || isHotlinkBlockedHost(cleaned)) {
+    const params = new URLSearchParams({
+      title: cleanText(title).slice(0, 120) || SITE_NAME,
+      category: cleanText(category).toUpperCase().slice(0, 30) || 'TIN TỨC',
+    });
+    return `${SITE_URL}/api/og?${params.toString()}`;
+  }
+  return absoluteUrl(cleaned);
 }

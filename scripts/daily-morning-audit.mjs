@@ -1,11 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import Parser from 'file:///d:/WEb%20news/frontend/node_modules/rss-parser/index.js';
+import Parser from 'rss-parser';
 
-const WEB_BASE = 'https://news-studio.vn002187444.workers.dev';
-const SANITY_PROJECT_ID = 'cb3cdnq7';
-const SANITY_DATASET = 'production';
-const SANITY_TOKEN = 'sklSnMsLy4Wb67TOMB846qKNzpWN3YPa2HyVEVsJacM465K3dFKvuRhLpT0a3evdMLfDZ8RMrbccVKYXUEtZ4V5xrdAX24xctP36jhaYjI91sTs5Tq350VLzefwK9wCM6ludd6hF2YtJre2RDRdnUpMMMqa6afEFxUAzkgWtamD9zA7o8w58';
+const WEB_BASE = (process.env.WEB_BASE || 'https://news.minds.io.vn').replace(/\/$/, '');
+const SANITY_PROJECT_ID = process.env.NEXT_PUBLIC_SANITY_PROJECT_ID || process.env.SANITY_PROJECT_ID || 'cb3cdnq7';
+const SANITY_DATASET = process.env.NEXT_PUBLIC_SANITY_DATASET || 'production';
+const SANITY_TOKEN = process.env.SANITY_API_TOKEN || '';
+if (!SANITY_TOKEN) {
+  console.error('[daily-morning-audit] Missing SANITY_API_TOKEN environment variable.');
+  process.exit(1);
+}
 
 const ALL_CATEGORIES = [
   'tech',

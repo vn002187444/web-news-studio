@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { toSlug } from '@/lib/site';
+import { toSlug, isHotlinkBlockedHost } from '@/lib/site';
 import { secureCompare } from '@/lib/security';
 import { markdownToBlocks, injectChartEmbedIfEligible } from '@/lib/sanity';
 import { withTimeout, GEMINI_TIMEOUT_MS, GEMINI_RACE_MS } from '@/lib/gemini';
@@ -55,7 +55,10 @@ export async function GET(request: Request) {
   if (!secureCompare(got, cronSecret)) return NextResponse.json({ ok: false, reason: 'unauthorized' }, { status: 401 });
 
   const geminiKey = process.env.GEMINI_API_KEY || '';
-  const geminiModel = process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite';
+  if (!geminiKey) {
+    return NextResponse.json({ ok: false, reason: 'gemini-api-key-not-configured' }, { status: 503 });
+  }
+  const geminiModel = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
   const { getSanityClient } = await import('@/lib/sanity');
   const sanity = getSanityClient(true);
   if (!sanity) return NextResponse.json({ ok: false, reason: 'sanity-not-configured' }, { status: 501 });
@@ -81,10 +84,9 @@ export async function GET(request: Request) {
   let catCount: Record<string, number> = {};
   let recentArticles: { title: string; slug: string; category: string }[] = [];
   try {
-    const existing = await sanity.fetch(`*[_type == "article"]{ category }`);
-    (existing || []).forEach((a: any) => {
-      catCount[a.category] = (catCount[a.category] || 0) + 1;
-    });
+    const uniqueCats = Array.from(new Set(FEEDS.map((f) => f.category)));
+    const countQuery = `{ ${uniqueCats.map((c) => `"${c}": count(*[_type == "article" && category == "${c}"])`).join(', ')} }`;
+    catCount = (await sanity.fetch(countQuery)) || {};
     recentArticles = await sanity.fetch(
       `*[_type == "article"] | order(publishedAt desc)[0...5]{ title, "slug": slug.current, category }`
     );
@@ -158,16 +160,18 @@ export async function GET(request: Request) {
         const m = `${item.content || ''} ${item['content:encoded'] || ''}`.match(/<img[^>]+src=["']([^"'\s>]+)["']/i);
         if (m?.[1]) thumbnail = m[1];
       }
+      if (isHotlinkBlockedHost(thumbnail)) {
+        thumbnail = FALLBACK[feed.category] || FALLBACK.tech;
+      }
 
-      let title = item.title.slice(0, 200);
+      let title = '';
       let excerpt = (item.contentSnippet || '').slice(0, 500);
-      let content = `## Tóm tắt\n\n${(item.contentSnippet || item.title).slice(0, 2000)}`;
+      let content = '';
       let aiTags = ['AI', 'TrendingNews', feed.category];
 
-      if (geminiKey) {
-        try {
-          const { GoogleGenerativeAI } = await import('@google/generative-ai');
-          const model = new GoogleGenerativeAI(geminiKey).getGenerativeModel({ model: geminiModel });
+      try {
+        const { GoogleGenerativeAI } = await import('@google/generative-ai');
+        const model = new GoogleGenerativeAI(geminiKey).getGenerativeModel({ model: geminiModel });
           
           const prompt = `
 Bạn là Giám đốc Biên tập & Chuyên gia AEO/GEO hàng đầu.
@@ -199,21 +203,32 @@ Chỉ trả về JSON thuần hợp lệ (không bọc trong markdown):
             GEMINI_RACE_MS,
             'Gemini autoblog'
           );
-          const parsed = JSON.parse(r.response.text().replace(/```json|```/g, '').trim());
-          const v = validRewrite(parsed);
-          if (v) {
-            title = v.title;
-            excerpt = v.excerpt || excerpt;
-            content = v.content;
-            aiTags = v.tags;
-          }
-        } catch (aiErr) {
-          console.error('Lỗi Gemini AI (dùng fallback):', aiErr);
+        const parsed = JSON.parse(r.response.text().replace(/```json|```/g, '').trim());
+        const v = validRewrite(parsed);
+        if (v) {
+          title = v.title;
+          excerpt = v.excerpt || excerpt;
+          content = v.content;
+          aiTags = v.tags;
         }
+      } catch (aiErr) {
+        console.error('[cron/autoblog] Gemini AI failed — skipping article (fail-closed):', aiErr);
+        continue;
+      }
+
+      if (!title || content.length < 300) {
+        console.warn('[cron/autoblog] AI output missing or too thin — skipping article.');
+        continue;
       }
 
       const resolvedCategory = refineCategory(title, excerpt || item.contentSnippet || '', feed.category);
       const finalSlug = toSlug(title) || slug;
+      const dupAfterRewrite = await sanity.fetch(
+        `*[_type == "article" && slug.current == $finalSlug][0]._id`,
+        { finalSlug }
+      );
+      if (dupAfterRewrite) continue;
+
       const bodyBlocks = injectChartEmbedIfEligible(markdownToBlocks(content), resolvedCategory, title);
       await sanity.create({
         _type: 'article',

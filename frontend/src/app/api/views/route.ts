@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import { getSanityClient } from '@/lib/sanity';
 
 // In-memory view store (reset khi restart; đủ cho trending realtime).
@@ -14,6 +14,10 @@ function rateLimited(ip: string): boolean {
   const now = Date.now();
   const cur = rate.get(ip);
   if (!cur || now > cur.resetAt) {
+    if (!cur && rate.size >= MAX_KEYS) {
+      const oldest = rate.keys().next().value;
+      if (oldest) rate.delete(oldest);
+    }
     rate.set(ip, { count: 1, resetAt: now + 60_000 });
     return false;
   }
@@ -34,7 +38,10 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const ua = request.headers.get('user-agent') || '';
   if (BOT_RE.test(ua)) return NextResponse.json({ ok: false, reason: 'bot' });
-  const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+  const ip =
+    request.headers.get('cf-connecting-ip')?.trim() ||
+    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+    'unknown';
   if (rateLimited(ip)) return NextResponse.json({ ok: false, reason: 'rate-limited' }, { status: 429 });
   try {
     const { slug } = await request.json();
@@ -48,14 +55,17 @@ export async function POST(request: Request) {
     cur.count += 1;
     cur.lastAt = Date.now();
     views.set(slug, cur);
-    // Best-effort: cộng dồn views lên Sanity khi đã cấu hình (không chặn response)
-    try {
-      const c = getSanityClient(true);
-      if (c) {
+    // Best-effort: chạy hậu cảnh qua Next.js after() để Cloudflare Worker không cắt tác vụ sau khi trả response
+    after(async () => {
+      try {
+        const c = getSanityClient(true);
+        if (!c) return;
         const id = await c.fetch(`*[_type == "article" && slug.current == $slug][0]._id`, { slug });
-        if (id) c.patch(id).inc({ views: 1 }).commit().catch(() => {});
+        if (id) await c.patch(id).inc({ views: 1 }).commit();
+      } catch {
+        /* chưa cấu hình Sanity hoặc lỗi mạng tạm thời — giữ in-memory */
       }
-    } catch { /* chưa cấu hình Sanity — giữ in-memory */ }
+    });
     return NextResponse.json({ ok: true, count: cur.count });
   } catch {
     return NextResponse.json({ ok: false }, { status: 400 });

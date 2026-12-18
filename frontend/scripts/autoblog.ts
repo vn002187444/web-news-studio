@@ -14,8 +14,12 @@ import { RSS_FEEDS } from '../src/data/rss-feeds';
 dotenv.config({ path: path.join(process.cwd(), '.env.local') });
 dotenv.config();
 
-const API_KEY = process.env.GEMINI_API_KEY || 'MOCK_KEY'; 
-const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash'; 
+const API_KEY = process.env.GEMINI_API_KEY || '';
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+if (!API_KEY) {
+  console.error('[autoblog] Missing GEMINI_API_KEY. Refusing to generate mock articles (fail-closed).');
+  process.exit(1);
+}
 
 const parser = new Parser({
   headers: {
@@ -92,7 +96,17 @@ function isFingerprintableThumb(url: string): boolean {
 }
 
 function toSlug(s: string) {
-  return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '').slice(0, 80);
+  const full = s
+    .toLowerCase()
+    .replace(/[đĐ]/g, 'd')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)+/g, '');
+  if (full.length <= 80) return full;
+  const sliced = full.slice(0, 80);
+  const lastDash = sliced.lastIndexOf('-');
+  return (lastDash >= 40 ? sliced.slice(0, lastDash) : sliced).replace(/-+$/g, '');
 }
 
 function yamlEscape(s: string) {
@@ -102,15 +116,8 @@ function yamlEscape(s: string) {
 const POSTS_DIR = path.join(process.cwd(), 'src/data/posts');
 
 async function rewriteArticle(title: string, content: string, category: string, candidateSlugs: string[] = [], keyFacts?: string[], angle?: string, targetKeywords?: string[]) {
-  // ... (giữ nguyên hàm rewriteArticle)
-  if (API_KEY === 'MOCK_KEY') {
-    console.log('[MOCK] No API Key found, skipping Gemini API call. Returning mock rewritten content.');
-    return {
-      title: `(AI Dịch) ${title}`,
-      slug: title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, ''),
-      excerpt: "Bản tóm tắt tự động bằng tiếng Việt do AI tạo ra từ bài báo gốc nước ngoài. Phân tích chuyên sâu các điểm chính.",
-      content: `## Những điểm chính (Key Takeaways)\n- Điểm đáng chú ý thứ nhất từ bài báo\n- Điểm đáng chú ý thứ hai về công nghệ/tài chính\n\nĐộ dài bài viết gốc: ${content?.length || 0} ký tự. (Đây là nội dung mô phỏng bằng Tiếng Việt do chưa cấu hình GEMINI_API_KEY. Khi có Key thật, AI sẽ tự động dịch và viết lại toàn bộ nội dung từ tiếng Anh/Trung/Nhật/Hàn sang Tiếng Việt chuẩn SEO).`
-    };
+  if (!API_KEY) {
+    throw new Error('GEMINI_API_KEY is required (fail-closed)');
   }
 
   try {

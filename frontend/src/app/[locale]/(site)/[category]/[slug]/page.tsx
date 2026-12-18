@@ -2,7 +2,7 @@ import { getPostUnified, getAllPostsUnified, UnifiedPost } from '@/lib/posts';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { Metadata } from 'next';
 import SingleArticleClient from './SingleArticleClient';
-import { SITE_URL, absoluteUrl, smartTruncate, formatNewsSeoTitle, cleanText, NON_ARTICLE_SEGMENTS, isLegacyBoilerplateContent, sanitizeCategory, getCategoryLabel, escapeJsonLd, decodeEscapedUnicode } from '@/lib/site';
+import { SITE_URL, absoluteUrl, smartTruncate, formatNewsSeoTitle, cleanText, NON_ARTICLE_SEGMENTS, isLegacyBoilerplateContent, sanitizeCategory, getCategoryLabel, escapeJsonLd, decodeEscapedUnicode, resolveOgImageUrl } from '@/lib/site';
 import { optimizeThumbnail } from '@/lib/image';
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string; slug: string; category: string }> }): Promise<Metadata> {
@@ -15,9 +15,8 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   const safePostCategory = sanitizeCategory(post.meta.category);
   const canonicalCategory = NON_ARTICLE_SEGMENTS.has(category) ? safePostCategory : category;
   const url = `/${locale}/${canonicalCategory}/${slug}`;
-  const rawThumb = cleanText(post.meta.thumbnail).replace(/&#0*38;/gi, '&').replace(/&amp;/gi, '&');
-  const ogImageUrl = rawThumb ? absoluteUrl(rawThumb) : absoluteUrl('/icon-512x512.png');
   const { absoluteTitle: seoTitle, cleanHeadline: title } = formatNewsSeoTitle(post.meta.title);
+  const ogImageUrl = resolveOgImageUrl(post.meta.thumbnail, title, getCategoryLabel(canonicalCategory, locale));
   const excerpt = cleanText(post.meta.excerpt);
   // Vietnamese is the indexable locale; /en stays out of the index (matches root layout).
   // Legacy low-quality boilerplate imports stay live but are noindexed until regenerated.
@@ -121,7 +120,7 @@ export default async function SingleArticlePage({ params }: { params: Promise<{ 
     description: postExcerpt,
     image: [absoluteUrl(heroThumb)],
     datePublished: post.meta.publishedAt,
-    dateModified: post.meta.publishedAt,
+    dateModified: (post.meta as any).updatedAt || post.meta.publishedAt,
     mainEntityOfPage: { '@type': 'WebPage', '@id': pageUrl },
     inLanguage: locale === 'vi' ? 'vi-VN' : 'en-US',
     author: [{

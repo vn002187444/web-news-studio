@@ -7,6 +7,25 @@ import { cleanText, decodeEscapedUnicode, normalizeArticleMarkdown, sanitizeCate
 export const dynamic = 'force-dynamic';
 
 const PARTNER_SECRET = process.env.AUTOSEO_PARTNER_SECRET || process.env.AUTOSEO_WEBHOOK_SECRET || '';
+const NONCE_TTL_MS = 5 * 60 * 1000;
+const MAX_NONCES = 5000;
+const seenNonces = new Map<string, number>();
+
+function recordNonceOnce(nonce: string, now: number): boolean {
+  const existing = seenNonces.get(nonce);
+  if (existing && now - existing <= NONCE_TTL_MS) return false;
+  if (seenNonces.size >= MAX_NONCES) {
+    for (const [k, t] of seenNonces) {
+      if (now - t > NONCE_TTL_MS) seenNonces.delete(k);
+    }
+    if (seenNonces.size >= MAX_NONCES) {
+      const oldest = seenNonces.keys().next().value;
+      if (oldest) seenNonces.delete(oldest);
+    }
+  }
+  seenNonces.set(nonce, now);
+  return true;
+}
 
 function timingSafeEqualStr(a: string, b: string): boolean {
   const aa = Buffer.from(a);
@@ -34,13 +53,15 @@ function verifySignature(rawBody: string, req: NextRequest): boolean {
   const sig = req.headers.get('x-autoseo-signature-256') || req.headers.get('x-autoseo-signature') || '';
   if (!ts || !nonce || !sig) return false;
 
+  const now = Date.now();
   const tsNum = parseInt(ts, 10);
-  if (!Number.isFinite(tsNum) || Math.abs(Date.now() - tsNum) > 5 * 60 * 1000) return false;
+  if (!Number.isFinite(tsNum) || Math.abs(now - tsNum) > NONCE_TTL_MS) return false;
 
   const expectedPayload = `${ts}.${nonce}.${rawBody}`;
   const providedHex = sig.replace(/^v1=/, '').replace(/^sha256=/, '');
   const computedHex = crypto.createHmac('sha256', PARTNER_SECRET).update(expectedPayload).digest('hex');
-  return timingSafeEqualStr(computedHex, providedHex);
+  if (!timingSafeEqualStr(computedHex, providedHex)) return false;
+  return recordNonceOnce(nonce, now);
 }
 
 const CATEGORY_MAP: Record<string, string> = {
@@ -202,7 +223,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ acti
   if (action === 'health') {
     return NextResponse.json({
       status: 'ok',
-      service: 'MStudio Web News',
+      service: 'News Studio',
       canPublish: true,
       protocolVersion: '1.0',
       timestamp: new Date().toISOString(),
@@ -315,18 +336,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ act
       ctxProjectId = ctx?.env?.NEXT_PUBLIC_SANITY_PROJECT_ID || ctx?.env?.SANITY_PROJECT_ID || '';
       tokenPresent = tokenPresent || Boolean(ctxToken);
     } catch (e: any) { ctxErr = String(e?.message || e).slice(0, 80); }
-    return NextResponse.json({
-      success: false,
-      error: 'Sanity write client not configured',
-      missing: { projectId: !(cfgProjectId || ctxProjectId), token: !tokenPresent },
-      dbg: {
-        hasProcessToken: Boolean(process.env.SANITY_API_TOKEN),
-        hasCtxToken: Boolean(ctxToken),
-        processProjectId: Boolean(cfgProjectId),
-        ctxProjectId: Boolean(ctxProjectId),
-        sanityErr, ctxErr, sanityType: typeof sanity,
-      }
-    }, { status: 503 });
+    console.error('[autoseo] Sanity write client missing config', {
+      missingProjectId: !(cfgProjectId || ctxProjectId),
+      missingToken: !tokenPresent,
+      sanityErr,
+      ctxErr,
+    });
+    return NextResponse.json(
+      { success: false, error: 'Sanity write client not configured' },
+      { status: 503 }
+    );
   }
 
   const category = normalizeCategory(payload.categories || payload.category);

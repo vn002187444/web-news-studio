@@ -9,6 +9,15 @@ const projectId = process.env.NEXT_PUBLIC_SANITY_PROJECT_ID || 'cb3cdnq7';
 const dataset = process.env.NEXT_PUBLIC_SANITY_DATASET || 'production';
 const imageBuilder = imageUrlBuilder({ projectId, dataset });
 
+function safeHref(raw: unknown): string {
+  const href = typeof raw === 'string' ? raw.trim() : '';
+  if (!href) return '#';
+  if (href.startsWith('/') || href.startsWith('#') || /^https?:\/\//i.test(href) || /^mailto:/i.test(href)) {
+    return href;
+  }
+  return '#';
+}
+
 function urlFor(source: any) {
   try {
     return imageBuilder.image(source).auto('format').fit('max').width(1600).url();
@@ -52,7 +61,7 @@ const components: PortableTextComponents = {
   },
   marks: {
     link: ({ children, value }) => {
-      let href = value?.href || '#';
+      const href = safeHref(value?.href);
       const internal = href.startsWith('/');
       if (internal) {
         // Làm sạch tiền tố locale nếu có sẵn để Link của next-intl không sinh URL nhân đôi (/vi/vi/... hay /en/vi/...)
@@ -117,7 +126,7 @@ const components: PortableTextComponents = {
       <div className="my-8 rounded-lg bg-[#111111] p-8 text-white text-center">
         <h4 className="font-serif text-2xl font-bold mb-2">{value?.title}</h4>
         {value?.description && <p className="text-white/70 mb-5">{value.description}</p>}
-        <a href={value?.buttonUrl} className="inline-block bg-red-600 hover:bg-red-500 transition-colors px-6 py-3 rounded-full font-mono text-xs uppercase tracking-widest">
+        <a href={safeHref(value?.buttonUrl)} rel="noopener noreferrer" className="inline-block bg-red-600 hover:bg-red-500 transition-colors px-6 py-3 rounded-full font-mono text-xs uppercase tracking-widest">
           {value?.buttonText || 'Xem thêm'}
         </a>
       </div>
@@ -160,9 +169,9 @@ const components: PortableTextComponents = {
               <span aria-hidden="true" className="text-lg">📰</span>
               <span className="text-sm font-medium text-gray-900">Nguồn tin gốc: {value.sourceName}</span>
             </div>
-            {value?.sourceUrl && (
+            {value?.sourceUrl && safeHref(value.sourceUrl) !== '#' && (
               <a
-                href={value.sourceUrl}
+                href={safeHref(value.sourceUrl)}
                 target="_blank"
                 rel="nofollow noopener noreferrer"
                 className="text-sm font-medium text-red-600 no-underline hover:underline"

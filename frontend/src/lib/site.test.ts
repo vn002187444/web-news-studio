@@ -1,6 +1,6 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { absoluteUrl, SITE_URL, escapeJsonLd, toSlug, smartTruncate, formatNewsSeoTitle, getCategoryLabel } from './site';
+import { absoluteUrl, SITE_URL, escapeJsonLd, toSlug, smartTruncate, formatNewsSeoTitle, getCategoryLabel, isHotlinkBlockedHost, resolveOgImageUrl } from './site';
 
 test('absoluteUrl utility', async (t) => {
   await t.test('prepends SITE_URL to paths starting with /', () => {
@@ -53,13 +53,13 @@ describe('escapeJsonLd', () => {
 
   test('escapes <, >, and & characters properly', () => {
     const input = '<script>alert("XSS") & "eval"</script>';
-    const expected = '\\\\u003cscript\\\\u003ealert("XSS") \\\\u0026 "eval"\\\\u003c/script\\\\u003e';
+    const expected = '\\u003cscript\\u003ealert("XSS") \\u0026 "eval"\\u003c/script\\u003e';
     assert.strictEqual(escapeJsonLd(input), expected);
   });
 
   test('handles multiple consecutive special characters', () => {
     const input = '<<>>&&';
-    const expected = '\\\\u003c\\\\u003c\\\\u003e\\\\u003e\\\\u0026\\\\u0026';
+    const expected = '\\u003c\\u003c\\u003e\\u003e\\u0026\\u0026';
     assert.strictEqual(escapeJsonLd(input), expected);
   });
 
@@ -71,9 +71,9 @@ describe('escapeJsonLd', () => {
       "description": "A description containing & special > characters <."
     });
     const expected = jsonLdPayload
-      .replace(/</g, '\\\\u003c')
-      .replace(/>/g, '\\\\u003e')
-      .replace(/&/g, '\\\\u0026');
+      .replace(/</g, '\\u003c')
+      .replace(/>/g, '\\u003e')
+      .replace(/&/g, '\\u0026');
 
     assert.strictEqual(escapeJsonLd(jsonLdPayload), expected);
   });
@@ -88,11 +88,7 @@ describe('toSlug', () => {
     assert.strictEqual(toSlug('café'), 'cafe');
     assert.strictEqual(toSlug('Tiếng Việt'), 'tieng-viet');
 
-    // Note: This tests the current implementation's behavior.
-    // 'Đ' becomes 'đ' (lowercase). 'đ' is not a basic a-z character.
-    // The current regex /[^a-z0-9]+/g replaces 'đ' with '-'.
-    // So 'Đường' -> 'đường' -> 'uong' (đ becomes -, ường becomes uong, then -uong becomes uong after trim).
-    assert.strictEqual(toSlug('Đường'), 'uong');
+    assert.strictEqual(toSlug('Đường'), 'duong');
   });
 
   test('should replace special characters with hyphens', () => {
@@ -110,15 +106,18 @@ describe('toSlug', () => {
     assert.strictEqual(toSlug(longString), 'a'.repeat(80));
     assert.strictEqual(toSlug(longString).length, 80);
 
-    // Ensure that if truncation leaves a trailing hyphen, it should arguably be removed,
-    // but the current implementation slices AFTER removing trailing hyphens,
-    // so a hyphen at index 79 could theoretically remain. Let's test this behavior.
     const trickyString = 'a'.repeat(79) + '-' + 'b'.repeat(20);
-    assert.strictEqual(toSlug(trickyString), 'a'.repeat(79) + '-');
+    assert.strictEqual(toSlug(trickyString), 'a'.repeat(79));
+
+    const multiWord = 'anthropic-tam-dung-hop-tac-mercor-sau-vu-hack-du-lieu-nghiem-trong-nhat-nam-2026-nay';
+    const slugged = toSlug(multiWord);
+    assert.ok(slugged.length <= 80);
+    assert.ok(!slugged.endsWith('-'));
+    assert.strictEqual(slugged, 'anthropic-tam-dung-hop-tac-mercor-sau-vu-hack-du-lieu-nghiem-trong-nhat-nam');
   });
 
   test('should handle complex mixed inputs', () => {
-    assert.strictEqual(toSlug('  The Quick, Bờ Râu! Fox Cầm $100% Đi Bộ???  '), 'the-quick-bo-rau-fox-cam-100-i-bo');
+    assert.strictEqual(toSlug('  The Quick, Bờ Râu! Fox Cầm $100% Đi Bộ???  '), 'the-quick-bo-rau-fox-cam-100-di-bo');
   });
 });
 
@@ -173,5 +172,22 @@ describe('formatNewsSeoTitle', () => {
       res.absoluteTitle,
       'AI Agent tự hành trong doanh nghiệp 2026: Từ trợ lý hỏi đáp'
     );
+  });
+});
+
+describe('hotlink & og:image resilience', () => {
+  test('detects hotlink-blocked VnExpress CDN hosts', () => {
+    assert.strictEqual(isHotlinkBlockedHost('https://i1-vnexpress.vnecdn.net/2026/12/17/img.jpg'), true);
+    assert.strictEqual(isHotlinkBlockedHost('https://cdn.sanity.io/images/cb3cdnq7/production/a.jpg'), false);
+    assert.strictEqual(isHotlinkBlockedHost('/icon-512x512.png'), false);
+  });
+
+  test('falls back to /api/og when thumbnail is hotlink-blocked or empty', () => {
+    const og = resolveOgImageUrl('https://i1-vnexpress.vnecdn.net/2026/12/17/img.jpg', 'Dell 14s', 'tech');
+    assert.ok(og.startsWith(`${SITE_URL}/api/og?`));
+    assert.ok(og.includes('title=Dell+14s'));
+
+    const safe = resolveOgImageUrl('https://cdn.sanity.io/images/cb3cdnq7/production/a.jpg', 'Test', 'tech');
+    assert.strictEqual(safe, 'https://cdn.sanity.io/images/cb3cdnq7/production/a.jpg');
   });
 });

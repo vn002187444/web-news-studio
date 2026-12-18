@@ -10,6 +10,10 @@ on:
   # Cho phép bấm chạy thủ công trên GitHub UI bất kỳ lúc nào:
   workflow_dispatch:
 
+concurrency:
+  group: autoblog-cron-publish
+  cancel-in-progress: false
+
 jobs:
   autoblog:
     runs-on: ubuntu-latest

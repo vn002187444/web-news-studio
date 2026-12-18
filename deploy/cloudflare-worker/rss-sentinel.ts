@@ -17,6 +17,17 @@ export interface Env {
   SENTINEL_KV: any;
   GH_TOKEN: string; // GitHub Personal Access Token (repo scope)
   GH_REPO: string; // vn002187444/web-news-studio
+  SENTINEL_SECRET?: string; // Bearer secret cho endpoint /trigger-check
+}
+
+function constantTimeEqual(a: string, b: string): boolean {
+  const enc = new TextEncoder();
+  const ab = enc.encode(a);
+  const bb = enc.encode(b);
+  if (ab.length !== bb.length) return false;
+  let diff = 0;
+  for (let i = 0; i < ab.length; i++) diff |= ab[i] ^ bb[i];
+  return diff === 0;
 }
 
 const RSS_FEEDS = [
@@ -36,10 +47,31 @@ export default {
     ctx.waitUntil(handleRssCheck(env));
   },
 
-  // Hỗ trợ kiểm tra thủ công qua HTTP GET /trigger-check
+  // Hỗ trợ kiểm tra thủ công qua HTTP POST /trigger-check (yêu cầu Bearer SENTINEL_SECRET)
   async fetch(request: Request, env: Env) {
     const url = new URL(request.url);
     if (url.pathname === '/trigger-check') {
+      if (request.method !== 'POST') {
+        return new Response(JSON.stringify({ ok: false, error: 'Method Not Allowed' }), {
+          status: 405,
+          headers: { 'Content-Type': 'application/json', Allow: 'POST' },
+        });
+      }
+      const expected = env.SENTINEL_SECRET || '';
+      if (!expected) {
+        return new Response(JSON.stringify({ ok: false, error: 'SENTINEL_SECRET not configured' }), {
+          status: 503,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      const auth = request.headers.get('authorization') || '';
+      const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+      if (!token || !constantTimeEqual(token, expected)) {
+        return new Response(JSON.stringify({ ok: false, error: 'Unauthorized' }), {
+          status: 401,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
       const result = await handleRssCheck(env);
       return new Response(JSON.stringify(result), { headers: { 'Content-Type': 'application/json' } });
     }

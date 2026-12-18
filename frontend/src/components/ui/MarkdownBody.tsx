@@ -3,8 +3,16 @@
 import { useMemo, useState, useEffect } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import rehypeRaw from 'rehype-raw';
 import { normalizeArticleMarkdown } from '@/lib/site';
+
+function safeHref(raw?: string): string {
+  const href = (raw || '').trim();
+  if (!href) return '#';
+  if (href.startsWith('/') || href.startsWith('#') || /^https?:\/\//i.test(href) || /^mailto:/i.test(href)) {
+    return href;
+  }
+  return '#';
+}
 
 const DEFAULT_FALLBACK = '/images/placeholders/fallback.svg';
 
@@ -67,11 +75,18 @@ export default function MarkdownBody({ content }: { content: string }) {
   return (
     <ReactMarkdown
       remarkPlugins={[remarkGfm]}
-      rehypePlugins={[rehypeRaw]}
       components={{
-        a: ({ node, ...props }) => (
-          <a {...props} target={props.href?.startsWith('http') ? '_blank' : undefined} rel="noopener noreferrer" />
-        ),
+        a: ({ node, href, ...props }) => {
+          const cleanHref = safeHref(href);
+          return (
+            <a
+              {...props}
+              href={cleanHref}
+              target={/^https?:\/\//i.test(cleanHref) ? '_blank' : undefined}
+              rel={/^https?:\/\//i.test(cleanHref) ? 'noopener noreferrer' : undefined}
+            />
+          );
+        },
         img: ({ node, src, alt, ...props }) => (
           <MarkdownInlineImage src={src} alt={alt} {...props} />
         ),

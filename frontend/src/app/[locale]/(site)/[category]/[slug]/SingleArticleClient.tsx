@@ -185,7 +185,7 @@ export default function SingleArticleClient({ content, body, meta, slug, allPost
               <div className="flex items-center gap-3 font-mono text-xs uppercase text-red-600">
                 <Link href={`/${meta.category}`} className="hover:underline">{categoryLabel}</Link>
                 <span className="w-1 h-1 bg-gray-300 rounded-full" />
-                <span className="text-gray-500">{new Date(meta.publishedAt).toLocaleDateString('vi-VN')}</span>
+                <time dateTime={meta.publishedAt} className="text-gray-500">{new Date(meta.publishedAt).toLocaleDateString(locale === 'en' ? 'en-US' : 'vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</time>
                 <span className="w-1 h-1 bg-gray-300 rounded-full" />
                 <span className="text-gray-500">{readingMinutes} phút đọc</span>
               </div>

@@ -10,6 +10,8 @@
     "deploy": "npx wrangler deploy",
     "start": "next start",
     "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test src/lib/site.test.ts",
     "autoblog": "tsx scripts/autoblog.ts",
     "sync-posts": "tsx scripts/sync-posts.ts",
     "seed-taxonomy": "tsx scripts/seed-taxonomy.ts",

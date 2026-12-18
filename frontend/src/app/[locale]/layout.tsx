@@ -5,6 +5,7 @@ import MobileBottomNav from "@/components/ui/MobileBottomNav";
 import { SearchProvider } from "@/components/ui/SearchProvider";
 import ClientDecorations from "@/components/ui/ClientDecorations";
 import type { Metadata } from "next";
+import Script from "next/script";
 // @ts-ignore -- next/font/google named exports are resolved by Next.js build; types missing in this install layout
 import { Inter, Playfair_Display, Space_Mono } from "next/font/google";
 import "../globals.css";
@@ -56,7 +57,6 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
       canonical: `/${locale}`,
       languages: {
         vi: '/vi',
-        en: '/en',
         'x-default': '/vi',
       },
     },
@@ -94,36 +94,19 @@ export default async function RootLayout({ children, params }: Readonly<{ childr
       className={`${inter.variable} ${playfair.variable} ${spaceMono.variable} font-sans h-full antialiased selection:bg-black selection:text-white`}
     >
       <head>
-        {/* Google Analytics 4 */}
-        <script async src="https://www.googletagmanager.com/gtag/js?id=G-QVWQEMDC8J" />
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-QVWQEMDC8J');`,
-          }}
-        />
-        {/* Preload web manifest to prevent render-blocking discovery */}
-        <link rel="preload" href="/manifest.webmanifest" as="fetch" crossOrigin="anonymous" />
-        {/* Rút ngắn handshake tới host ảnh chính → cải thiện LCP (ảnh hero đã priority) */}
-        <link rel="preconnect" href="https://images.unsplash.com" />
-        <link rel="dns-prefetch" href="https://images.unsplash.com" />
-        <link rel="preconnect" href="https://cdn.sanity.io" />
-        <link rel="dns-prefetch" href="https://cdn.sanity.io" />
-        <link rel="preconnect" href="https://vcdn1-thethao.vnecdn.net"  />
-        <link rel="dns-prefetch" href="https://vcdn1-thethao.vnecdn.net" />
-        <link rel="preconnect" href="https://vcdn1-giadinh.vnecdn.net"  />
-        <link rel="dns-prefetch" href="https://vcdn1-giadinh.vnecdn.net" />
-        <link rel="preconnect" href="https://vcdn1-vnexpress.vnecdn.net"  />
-        <link rel="dns-prefetch" href="https://vcdn1-vnexpress.vnecdn.net" />
-        <link rel="preconnect" href="https://s3-images.ctmedia.io"  />
-        <link rel="dns-prefetch" href="https://s3-images.ctmedia.io" />
-        <link rel="preconnect" href="https://cdn.i-scmp.com"  />
-        <link rel="dns-prefetch" href="https://cdn.i-scmp.com" />
-        <link rel="preconnect" href="https://vnecdn.net"  />
-        <link rel="dns-prefetch" href="https://vnecdn.net" />
-        <link rel="preconnect" href="https://cdn.mos.cms.futurecdn.net"  />
-        <link rel="dns-prefetch" href="https://cdn.mos.cms.futurecdn.net" />
+        {/* Chỉ giữ tối đa 3 preconnect thiết yếu để không lãng phí TLS handshake khi tải LCP */}
+        <link rel="preconnect" href="https://cdn.sanity.io" crossOrigin="anonymous" />
+        <link rel="preconnect" href="https://autoseo.minds.io.vn" crossOrigin="anonymous" />
+        <link rel="preconnect" href="https://images.unsplash.com" crossOrigin="anonymous" />
       </head>
       <body className="min-h-full flex flex-col bg-[#F4F4F0] text-[#111111] overflow-x-hidden w-full max-w-full">
+        <Script
+          src="https://www.googletagmanager.com/gtag/js?id=G-QVWQEMDC8J"
+          strategy="afterInteractive"
+        />
+        <Script id="ga4-init" strategy="afterInteractive">
+          {`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-QVWQEMDC8J');`}
+        </Script>
         <NextTopLoader 
           color="#DC2626"
           initialPosition={0.08}

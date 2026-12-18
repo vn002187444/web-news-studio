@@ -7,7 +7,7 @@ const handleI18nRouting = createMiddleware(routing);
 
 // Chỉ chặn các bot càn quét quá khích (Abusive / Hyper-aggressive Scrapers) gây cạn kiệt CPU Worker
 // Tuyệt đối CHO PHÉP các AI bot chính thống giúp tăng view, trích dẫn nguồn và index SEO (GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot, Googlebot...)
-const AGGRESSIVE_ABUSIVE_BOT_REGEX = /Reflectionbot|Bytespider/i;
+const AGGRESSIVE_ABUSIVE_BOT_REGEX = /Reflectionbot|Bytespider|PetalBot|Amazonbot/i;
 
 export default async function middleware(request: NextRequest) {
   const ua = request.headers.get('user-agent') || '';
@@ -106,6 +106,6 @@ export const config = {
   matcher: [
     '/',
     '/(vi|en)/:path*',
-    '/((?!api|studio|_next|_vercel|images/|data/|favicon\\.ico|apple-icon\\.png|icon\\.svg|icon-192x192\\.png|icon-512x512\\.png|file\\.svg|globe\\.svg|next\\.svg|vercel\\.svg|window\\.svg|robots\\.txt|sitemap\\.xml|sitemap-news\\.xml|manifest\\.webmanifest|llms\\.txt).*)'
+    '/((?!api|studio|health|_next|_vercel|images/|data/|favicon\\.ico|apple-icon\\.png|icon\\.svg|icon-192x192\\.png|icon-512x512\\.png|file\\.svg|globe\\.svg|next\\.svg|vercel\\.svg|window\\.svg|robots\\.txt|sitemap\\.xml|sitemap/|sitemap-news\\.xml|manifest\\.webmanifest|llms\\.txt|sitemap\\.md).*)'
   ]
 };

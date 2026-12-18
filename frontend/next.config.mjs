@@ -53,6 +53,11 @@ const nextConfig = {
       },
     ],
   },
+  async rewrites() {
+    return [
+      { source: '/health', destination: '/api/health' },
+    ];
+  },
   async headers() {
     const security = [
       { key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains; preload' },
@@ -66,12 +71,15 @@ const nextConfig = {
         key: 'Content-Security-Policy',
         value: [
           "default-src 'self'",
-          "script-src 'self' 'unsafe-inline' 'unsafe-eval' https:",
-          "style-src 'self' 'unsafe-inline' https:",
+          "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://www.google-analytics.com https://s3.tradingview.com https://cdn.sanity.io",
+          "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
           "img-src 'self' data: blob: https:",
-          "font-src 'self' data: https:",
+          "font-src 'self' data: https://fonts.gstatic.com",
           "connect-src 'self' https: wss: https://api.binance.com wss://stream.binance.com",
+          "frame-src 'self' https://www.youtube.com https://www.tradingview.com",
           "media-src 'self' https: blob:",
+          "object-src 'none'",
+          "base-uri 'self'",
           "frame-ancestors 'self'",
         ].join('; '),
       },
@@ -118,6 +126,24 @@ const nextConfig = {
       {
         source: '/:path*.:ext(avif|webp|svg|png|jpg|jpeg)',
         headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+      },
+      {
+        source: '/studio/:path*',
+        headers: [
+          ...security.filter((h) => h.key !== 'Content-Security-Policy'),
+          {
+            key: 'Content-Security-Policy',
+            value: [
+              "default-src 'self'",
+              "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.sanity.io https://*.sanity.io",
+              "style-src 'self' 'unsafe-inline' https:",
+              "img-src 'self' data: blob: https:",
+              "font-src 'self' data: https:",
+              "connect-src 'self' https: wss:",
+              "frame-ancestors 'self'",
+            ].join('; '),
+          },
+        ],
       },
       {
         source: '/:path*',
