@@ -1,9 +1,5 @@
 import { defineCloudflareConfig } from "@opennextjs/cloudflare";
-// Khi đã gắn R2 bucket `NEXT_INC_CACHE_R2_BUCKET` vào wrangler.jsonc,
-// bỏ chú thích 2 dòng dưới để bật Edge Regional Cache (long-lived) giảm TTFB xuống <100ms:
-// import r2IncrementalCache from "@opennextjs/cloudflare/overrides/incremental-cache/r2-incremental-cache";
-// import { withRegionalCache } from "@opennextjs/cloudflare/overrides/incremental-cache/regional-cache";
 
-export default defineCloudflareConfig({
-  // incrementalCache: withRegionalCache(r2IncrementalCache, { mode: "long-lived" }),
-});
+// News Studio dùng NAS S3 (s3.minds.io.vn) cho media và Cloudflare Edge Cache-Control
+// (s-maxage=3600, stale-while-revalidate=86400) thay vì Cloudflare R2.
+export default defineCloudflareConfig({});

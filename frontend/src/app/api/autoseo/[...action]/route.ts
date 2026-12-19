@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache';
 import crypto from 'node:crypto';
 import { getSanityClient, markdownToBlocks, injectChartEmbedIfEligible, type PortableTextBlock, type PortableTextCustomBlock } from '@/lib/sanity';
 import { cleanText, decodeEscapedUnicode, normalizeArticleMarkdown, sanitizeCategory } from '@/lib/site';
+import { mirrorImageToS3 } from '@/lib/s3-mirror';
 
 export const dynamic = 'force-dynamic';
 
@@ -350,7 +351,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ act
 
   const category = normalizeCategory(payload.categories || payload.category);
   const tags = normalizeTags(payload.tags);
-  const thumbnail = extractFeaturedImage(payload);
+  const rawThumbnail = extractFeaturedImage(payload);
+  const thumbnail = rawThumbnail ? await mirrorImageToS3(rawThumbnail) : '';
   const author = String(payload.author || 'AutoSEO AI');
   const parsedDate = payload.publishedAt ? new Date(payload.publishedAt) : null;
   const publishedAt = parsedDate && !Number.isNaN(parsedDate.getTime())

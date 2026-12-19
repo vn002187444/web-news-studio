@@ -6,6 +6,7 @@ import { pushArticleToSanity, getSanityClient } from '../src/lib/sanity';
 import { cleanContentLinks } from './clean-broken-links';
 import { analyzeNewsWithWorkersAi, NewsAnalysisResult } from '../src/lib/cf-ai';
 import { resolveSmartThumbnail } from '../src/lib/image-processor';
+import { mirrorImageToS3 } from '../src/lib/s3-mirror';
 import { dispatchArticleWebhooks } from '../src/lib/syndication';
 import dotenv from 'dotenv';
 import { RSS_FEEDS } from '../src/data/rss-feeds';
@@ -487,7 +488,7 @@ async function runAutoblogger() {
         // Tối ưu hóa & phân bổ ảnh thumbnail thông minh (đa dạng hóa, chống trùng ảnh liên tiếp)
         const candidateSlug = toSlug(latestItem.title);
         const resolvedImage = resolveSmartThumbnail(rawThumbUrl, feed.category, candidateSlug, latestItem.title);
-        const extractedThumbnail = resolvedImage.url;
+        const extractedThumbnail = await mirrorImageToS3(resolvedImage.url);
 
         // Giai đoạn 1: Thẩm định giá trị tin tức & Trích xuất dữ kiện qua Cloudflare Workers AI
         console.log('🔍 [Stage 1] Analyzing news quality & facts with Workers AI...');

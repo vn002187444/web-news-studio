@@ -69,3 +69,29 @@ jobs:
           done
           echo "Health check failed after 5 attempts"
           exit 1
+  playwright-smoke:
+    needs: deploy
+    runs-on: ubuntu-latest
+    name: Post-Deploy Playwright E2E Smoke (375px & 1440px)
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Playwright Chromium (ephemeral)
+        run: |
+          npm install --no-save playwright@1.52.0
+          npx playwright install --with-deps chromium
+
+      - name: Run Live Playwright Smoke (375px Mobile + 1440px Desktop)
+        env:
+          BASE_URL: https://news.minds.io.vn
+        run: node scripts/playwright-smoke.mjs
