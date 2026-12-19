@@ -19,3 +19,8 @@ migrate-thumbs.mjs
 verify.mjs
 .wrangler
 .wrangler/
+
+# Google Drive virtual docs (prevents git snapshot hang)
+*.gdoc
+*.gsheet
+*.gslides

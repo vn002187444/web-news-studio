@@ -8,6 +8,10 @@ import { analyzeNewsWithWorkersAi, NewsAnalysisResult } from '../src/lib/cf-ai';
 import { resolveSmartThumbnail } from '../src/lib/image-processor';
 import { mirrorImageToS3 } from '../src/lib/s3-mirror';
 import { dispatchArticleWebhooks } from '../src/lib/syndication';
+import {
+  isFallbackOnlyMode,
+  fetchRecentlyActiveAutoSeoCategories,
+} from './autoblog-standby-guard';
 import dotenv from 'dotenv';
 import { RSS_FEEDS } from '../src/data/rss-feeds';
 
@@ -355,6 +359,31 @@ async function runAutoblogger() {
     }
   } catch {}
 
+  // STANDBY GAP-FILLER GUARD (Wave 3):
+  // AutoSEO là pipeline chính. Nếu trong cửa sổ gap (mặc định 18h) đã có bài AutoSEO
+  // mới trong một chuyên mục, RSS autoblog đứng sang một bên cho chuyên mục đó.
+  // Đặt WEBNEWS_AUTOBLOG_FALLBACK_ONLY=false để chạy lại chế độ chính thống legacy.
+  const autoSeoActiveCats = new Set<string>();
+  if (isFallbackOnlyMode()) {
+    try {
+      const guardClient = getSanityClient(false);
+      if (guardClient) {
+        const feedCats = Array.from(new Set(RSS_FEEDS.map((f) => f.category)));
+        const active = await fetchRecentlyActiveAutoSeoCategories(guardClient, feedCats);
+        active.forEach((c) => autoSeoActiveCats.add(c));
+        if (autoSeoActiveCats.size > 0) {
+          console.log(`🛡️ [Standby Guard] AutoSEO đang hoạt động trong ${autoSeoActiveCats.size} chuyên mục (18h): ${Array.from(autoSeoActiveCats).join(', ')} — RSS sẽ bỏ qua các mục này.`);
+        } else {
+          console.log('🛡️ [Standby Guard] Không có chuyên mục nào có AutoSEO mới — RSS chạy ở chế độ lấp khoảng trống.');
+        }
+      }
+    } catch (guardErr) {
+      console.warn('[Standby Guard] Không khởi tạo được guard, tiếp tục chạy RSS:', guardErr);
+    }
+  } else {
+    console.log('🛡️ [Standby Guard] WEBNEWS_AUTOBLOG_FALLBACK_ONLY=false → chế độ legacy primary, không chặn chuyên mục.');
+  }
+
   // Quét thêm thư mục local posts
   if (fs.existsSync(POSTS_DIR)) {
     try {
@@ -402,6 +431,10 @@ async function runAutoblogger() {
       }
       if ((perCatPublished[feed.category] || 0) >= MAX_PER_CAT_PER_RUN) {
         console.log(`⏩ [Cân bằng] Mục ${feed.category} đã đủ ${MAX_PER_CAT_PER_RUN} bài lượt này, nhường cho mục khác.`);
+        continue;
+      }
+      if (autoSeoActiveCats.has(feed.category)) {
+        console.log(`🛡️ [Standby Guard] Bỏ qua feed ${feed.category} — AutoSEO đã xuất bản trong cửa sổ gap gần đây.`);
         continue;
       }
 

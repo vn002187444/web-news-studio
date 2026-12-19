@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import { getSanityClient, markdownToBlocks, injectChartEmbedIfEligible, type PortableTextBlock, type PortableTextCustomBlock } from '@/lib/sanity';
 import { cleanText, decodeEscapedUnicode, normalizeArticleMarkdown, sanitizeCategory } from '@/lib/site';
 import { mirrorImageToS3 } from '@/lib/s3-mirror';
+import { normalizeBilingualTranslationInput, upsertEnglishSanityTwin } from '@/lib/uapp-v21-bilingual-helper';
 
 export const dynamic = 'force-dynamic';
 
@@ -409,6 +410,33 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ act
 
   const siteBase = (process.env.NEXT_PUBLIC_SITE_URL || 'https://news.minds.io.vn').replace(/\/$/, '');
   const publishedUrl = `${siteBase}/vi/${category}/${slug}`;
+
+  // UAPP v2.1 bilingual twin (best-effort): only runs when the payload carries
+  // `translations.en`. Failures are logged and NEVER change the Vietnamese publish result.
+  const enRaw = payload?.translations?.en;
+  const enTranslation = normalizeBilingualTranslationInput(enRaw);
+  if (enTranslation) {
+    enTranslation.keyTakeaways = extractTakeaways(enRaw);
+    enTranslation.faqs = extractFaqItems(enRaw);
+    try {
+      // EN featured image goes through the SAME MinIO mirror as the VI thumbnail,
+      // so s3-mirror.ts keeps owning all S3/MinIO uploads (falls back to the original URL).
+      const enThumb = await mirrorImageToS3(extractFeaturedImage(enRaw) || thumbnail);
+      await upsertEnglishSanityTwin({
+        client: sanity,
+        baseSlug: slug,
+        category,
+        featuredImageUrl: enThumb,
+        tags,
+        canonicalUrl: `${siteBase}/en/${category}/${slug}`,
+        en: enTranslation,
+        markdownToBlocks,
+      });
+    } catch (err: any) {
+      console.error('[autoseo] EN twin upsert failed (VI publish unaffected)', err?.message || err);
+    }
+  }
+
   return NextResponse.json({ success: true, articleId, publishedUrl, url: publishedUrl, slug, category });
 }
 

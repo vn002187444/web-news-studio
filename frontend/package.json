@@ -11,7 +11,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/lib/site.test.ts src/lib/s3-mirror.test.ts",
+    "test": "tsx --test src/lib/site.test.ts src/lib/s3-mirror.test.ts src/lib/uapp-v21-bilingual-helper.test.ts",
     "smoke:e2e": "node scripts/playwright-smoke.mjs",
     "autoblog": "tsx scripts/autoblog.ts",
     "sync-posts": "tsx scripts/sync-posts.ts",
