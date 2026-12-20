@@ -1,4 +1,5 @@
 import { getPostUnified, getAllPostsUnified, UnifiedPost } from '@/lib/posts';
+import { fetchSanityPost } from '@/lib/sanity';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { Metadata } from 'next';
 import SingleArticleClient from './SingleArticleClient';
@@ -13,8 +14,12 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
 
   const isEn = locale === 'en';
 
-  // Resolve the canonical category (legacy /bai-viet/, /blog/ segments are not categories).
+  // Only advertise an English alternate when an English twin actually exists.
+  const enTwin = await fetchSanityPost(slug, 'en');
+  const hasEnTwin = Boolean(enTwin);
+
   const safePostCategory = sanitizeCategory(post.meta.category);
+  // Resolve the canonical category (legacy /bai-viet/, /blog/ segments are not categories).
   const canonicalCategory = NON_ARTICLE_SEGMENTS.has(category) ? safePostCategory : category;
   const url = `/${locale}/${canonicalCategory}/${slug}`;
   const { absoluteTitle: seoTitle, cleanHeadline: title } = formatNewsSeoTitle(post.meta.title);
@@ -36,7 +41,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
       canonical: url,
       languages: {
         vi: `/vi/${canonicalCategory}/${slug}`,
-        en: `/en/${canonicalCategory}/${slug}`,
+        ...(hasEnTwin ? { en: `/en/${canonicalCategory}/${slug}` } : {}),
         'x-default': `/vi/${canonicalCategory}/${slug}`,
       },
     },
