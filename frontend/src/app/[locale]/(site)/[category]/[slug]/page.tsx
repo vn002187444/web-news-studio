@@ -7,9 +7,11 @@ import { optimizeThumbnail } from '@/lib/image';
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string; slug: string; category: string }> }): Promise<Metadata> {
   const { locale, slug, category } = await params;
-  const post = await getPostUnified(slug);
+  const post = await getPostUnified(slug, locale);
 
   if (!post) return {};
+
+  const isEn = locale === 'en';
 
   // Resolve the canonical category (legacy /bai-viet/, /blog/ segments are not categories).
   const safePostCategory = sanitizeCategory(post.meta.category);
@@ -23,7 +25,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   const isLegacyThin = isLegacyBoilerplateContent(post.content)
     || isLegacyBoilerplateContent(post.meta?.excerpt)
     || isLegacyBoilerplateContent(post.meta?.title);
-  const robots = (locale === 'en' || isLegacyThin)
+  const robots = (isEn || isLegacyThin)
     ? { index: false, follow: true }
     : { index: true, follow: true };
 
@@ -34,6 +36,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
       canonical: url,
       languages: {
         vi: `/vi/${canonicalCategory}/${slug}`,
+        en: `/en/${canonicalCategory}/${slug}`,
         'x-default': `/vi/${canonicalCategory}/${slug}`,
       },
     },
@@ -74,7 +77,7 @@ export async function generateStaticParams() {
 
 export default async function SingleArticlePage({ params }: { params: Promise<{ locale: string; slug: string; category: string }> }) {
   const { locale, slug, category } = await params;
-  const post = await getPostUnified(slug);
+  const post = await getPostUnified(slug, locale);
 
   if (!post) {
     notFound();

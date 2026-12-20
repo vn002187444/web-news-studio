@@ -127,6 +127,11 @@ export interface SanityArticle {
   categoryDetail?: { title: string; icon?: string; color?: string } | null;
   schemaJsonLd?: string | Record<string, any> | null;
   isLegacyBoilerplate?: boolean;
+  // English twin (`_type: "post"`, `language: "en"`) only fields.
+  language?: string;
+  seoTitle?: string;
+  seoDescription?: string;
+  canonicalUrl?: string;
 }
 
 const LIST_QUERY = `*[_type == "article" && defined(slug.current)] | order(publishedAt desc) [0...100] {
@@ -144,6 +149,20 @@ const BY_SLUG_QUERY = `*[_type == "article" && slug.current == $slug][0] {
   _id,
   "slug": slug.current,
   title, excerpt, content, body, category, tags, thumbnail, author, publishedAt, schemaJsonLd, "authorDetail": authorRef->{name, role, bio, avatar}, "categoryDetail": categoryRef->{title, icon, color}
+}`;
+
+// UAPP v2.1 English twins are stored as isolated `_type: "post"` docs with
+// `language: "en"` (see uapp-v21-bilingual-helper.ts). The Vietnamese article
+// query above must stay `_type == "article"` so feeds/sitemaps never duplicate,
+// but the /en/ article route reads the matching twin through this query.
+// `thumbnail` is aliased from `mainImageUrl` so callers share one SanityArticle shape.
+const EN_BY_SLUG_QUERY = `*[_type == "post" && language == "en" && slug.current == $slug][0] {
+  _id,
+  "slug": slug.current,
+  title, excerpt, content, body, category, tags,
+  "thumbnail": coalesce(mainImageUrl, thumbnail, ""),
+  author, publishedAt, seoTitle, seoDescription, canonicalUrl, language,
+  "authorDetail": authorRef->{name, role, bio, avatar}, "categoryDetail": categoryRef->{title, icon, color}
 }`;
 
 const BY_CATEGORY_QUERY = `*[_type == "article" && category == $category] | order(publishedAt desc) [0...50] {
@@ -179,10 +198,16 @@ export async function fetchSanityPosts(): Promise<SanityArticle[] | null> {
   }
 }
 
-export async function fetchSanityPost(slug: string): Promise<SanityArticle | null> {
+export async function fetchSanityPost(slug: string, locale: string = 'vi'): Promise<SanityArticle | null> {
   const c = getSanityClient(false);
   if (!c) return null;
   try {
+    // English article routes read the isolated `post`/`language=en` twin.
+    // A missing twin returns null and the caller falls back to the VI article
+    // shape rather than crashing; getPostUnified decides the final fallback.
+    if (locale === 'en') {
+      return await fetchWithTimeout<SanityArticle | null>(c, EN_BY_SLUG_QUERY, { slug });
+    }
     return await fetchWithTimeout<SanityArticle | null>(c, BY_SLUG_QUERY, { slug });
   } catch {
     return null;

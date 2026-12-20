@@ -48,13 +48,17 @@ function fromSanity(a: SanityArticle): UnifiedPost {
   const normalizedBody = Array.isArray(a.body) && a.body.length > 0
     ? normalizePortableBody(a.body, normalizedContent)
     : a.body;
-  const cleanTitle = cleanText(a.title);
+  // English twins store the localized title/description in both the base fields
+  // and seoTitle/seoDescription. Prefer the localized SEO values when present
+  // so the EN route never leaks Vietnamese metadata.
+  const cleanTitle = cleanText(a.seoTitle || a.title);
+  const cleanExcerpt = cleanText(a.seoDescription || a.excerpt);
   const safeCategory = sanitizeCategory(a.category) as SanityArticle['category'];
   return {
     slug: a.slug,
     meta: {
       title: cleanTitle,
-      excerpt: cleanText(a.excerpt),
+      excerpt: cleanExcerpt,
       category: safeCategory,
       publishedAt: a.publishedAt,
       thumbnail: safeArticleThumbnail(a.thumbnail, cleanTitle, safeCategory),
@@ -125,10 +129,19 @@ export const getAllPostsUnified = cache(async (): Promise<UnifiedPost[]> => {
   return unifiedInflight;
 });
 
-export const getPostUnified = cache(async (slug: string): Promise<UnifiedPost | null> => {
+export const getPostUnified = cache(async (slug: string, locale: string = 'vi'): Promise<UnifiedPost | null> => {
+  const loc = locale === 'en' ? 'en' : 'vi';
   try {
-    const s = await fetchSanityPost(slug);
+    const s = await fetchSanityPost(slug, loc);
     if (s) return fromSanity(s);
+    // No English twin yet (older articles or ingest skipped translations.en):
+    // fall back to the canonical Vietnamese article so the route still resolves.
+    // This is an explicit content-availability fallback, NOT a silent locale
+    // switch for articles that DO have an EN twin — those are returned above.
+    if (loc === 'en') {
+      const vi = await fetchSanityPost(slug, 'vi');
+      if (vi) return fromSanity(vi);
+    }
   } catch { /* fallback mdx */ }
   const m = await getMdxPostAsync(slug);
   return m ? fromMdx(m) : null;
