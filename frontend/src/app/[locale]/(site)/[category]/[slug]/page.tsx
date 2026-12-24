@@ -25,12 +25,12 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   const { absoluteTitle: seoTitle, cleanHeadline: title } = formatNewsSeoTitle(post.meta.title);
   const ogImageUrl = resolveOgImageUrl(post.meta.thumbnail, title, getCategoryLabel(canonicalCategory, locale));
   const excerpt = cleanText(post.meta.excerpt);
-  // Vietnamese is the indexable locale; /en stays out of the index (matches root layout).
   // Legacy low-quality boilerplate imports stay live but are noindexed until regenerated.
+  // /en is noindexed unless a real English twin exists (matches hreflang=en alternate).
   const isLegacyThin = isLegacyBoilerplateContent(post.content)
     || isLegacyBoilerplateContent(post.meta?.excerpt)
     || isLegacyBoilerplateContent(post.meta?.title);
-  const robots = (isEn || isLegacyThin)
+  const robots = ((isEn && !hasEnTwin) || isLegacyThin)
     ? { index: false, follow: true }
     : { index: true, follow: true };
 
